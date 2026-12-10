@@ -1,0 +1,30 @@
+# PAOR-TRK — Google Apps Script (auto-deploy)
+
+โค้ด backend ที่รับข้อมูลจากหน้าเว็บ (`index.html`) ไปบันทึกลง Google Sheets
+GitHub Actions จะ push โค้ดในโฟลเดอร์นี้ขึ้นโปรเจกต์ Apps Script อัตโนมัติทุกครั้งที่ push
+
+- Script ID: ตั้งไว้ใน `../.clasp.json`
+- ไฟล์ที่ซิงค์: ทุกไฟล์ใน `apps-script/` (`.gs`, `appsscript.json`)
+
+## ตั้งค่าครั้งเดียว (One-time setup)
+
+1. เปิด **Apps Script API**: https://script.google.com/home/usersettings → เปิด On
+2. ที่เครื่องตัวเอง (มี Node.js) รัน:
+   ```bash
+   npm install -g @google/clasp
+   clasp login
+   ```
+   จะได้ไฟล์ credential ที่ `~/.clasprc.json`
+3. เอาเนื้อหาไฟล์ `~/.clasprc.json` (ทั้งไฟล์ เป็น JSON บรรทัดเดียว) ไปใส่เป็น **GitHub Secret**:
+   - Repo → Settings → Secrets and variables → Actions → New repository secret
+   - Name: `CLASPRC_JSON`
+   - Value: เนื้อหาไฟล์ `.clasprc.json`
+4. (ไม่บังคับ) ถ้าต้องการให้ **URL `/exec` คงที่** ทุกการ deploy:
+   - สร้าง deployment ครั้งแรกเอง: `clasp deploy` → จะได้ Deployment ID
+   - ใส่เป็น Secret ชื่อ `DEPLOYMENT_ID`
+   - ถ้าไม่ใส่ workflow จะแค่ push โค้ด (ไม่สร้าง version ใหม่อัตโนมัติ)
+
+## หลังตั้งค่าเสร็จ
+push โค้ดเข้า branch `main` หรือ `claude/vibrant-fermi-2svolt` → GitHub Actions รัน `clasp push` ให้อัตโนมัติ
+
+> หมายเหตุ: credential ของ clasp มีวันหมดอายุ ถ้า Actions เริ่ม error เรื่องล็อกอิน ให้ `clasp login` ใหม่แล้วอัปเดต secret `CLASPRC_JSON`

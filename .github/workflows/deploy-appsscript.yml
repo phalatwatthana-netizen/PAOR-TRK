@@ -1,0 +1,39 @@
+name: Deploy to Google Apps Script
+
+on:
+  push:
+    branches:
+      - main
+      - claude/vibrant-fermi-2svolt
+    paths:
+      - "apps-script/**"
+      - ".clasp.json"
+      - ".github/workflows/deploy-appsscript.yml"
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      DEPLOYMENT_ID: ${{ secrets.DEPLOYMENT_ID }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install clasp
+        run: npm install -g @google/clasp
+
+      - name: Write clasp credentials
+        run: echo '${{ secrets.CLASPRC_JSON }}' > ~/.clasprc.json
+
+      - name: Push code to Apps Script
+        run: clasp push --force
+
+      - name: Deploy new version (stable Web App URL)
+        if: ${{ env.DEPLOYMENT_ID != '' }}
+        run: clasp deploy --deploymentId "$DEPLOYMENT_ID" --description "CI deploy ${{ github.sha }}"
