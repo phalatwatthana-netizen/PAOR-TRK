@@ -26,7 +26,38 @@
     .nav-btn { color:#e0f2fe; } .nav-btn:hover { background:rgba(255,255,255,0.1); }
     .nav-btn.active { background:rgba(255,255,255,0.18); color:#fff; box-shadow:inset 0 0 0 1px rgba(255,255,255,0.15); }
     ::-webkit-scrollbar { width:6px; height:6px; } ::-webkit-scrollbar-thumb { background:#bae6fd; border-radius:999px; }
-  </style>
+
+    /* กระดาษคำตอบเสมือนจริง (A4-like) */
+    .paper { background:#fff; max-width:820px; margin:0 auto; border:1px solid #e2e8f0; border-radius:14px;
+      box-shadow:0 12px 40px -12px rgba(2,132,199,0.18); padding:38px 44px; font-family:'Sarabun','Prompt',sans-serif;
+      color:#1e293b; line-height:1.7; }
+    .paper h1.doc-title { font-size:1.15rem; font-weight:700; text-align:center; line-height:1.5; }
+    .paper .doc-sub { text-align:center; font-size:.8rem; color:#64748b; margin-top:2px; }
+    .paper .doc-rule { border:0; border-top:2px solid #0369a1; margin:14px 0 18px; }
+    .paper .front h4 { font-weight:700; color:#0c4a6e; font-size:.92rem; margin-bottom:2px; }
+    .paper .front .blk { margin-bottom:10px; }
+    .paper .legend { border:1px solid #bae6fd; background:#f0f9ff; border-radius:10px; padding:10px 14px; font-size:.86rem; }
+    .paper .sec-title { font-weight:700; color:#075985; border-bottom:1px solid #cbd5e1; padding-bottom:4px; margin:18px 0 10px; }
+    .paper .domain-title { font-weight:600; color:#475569; font-size:.88rem; margin:12px 0 4px; }
+    .paper .q { display:flex; gap:8px; padding:8px 0; border-bottom:1px dashed #e2e8f0; }
+    .paper .q .num { color:#64748b; min-width:26px; }
+    .paper .q .body { flex:1; }
+    .paper .ans-line { border:none; border-bottom:1px dotted #94a3b8; width:100%; font-family:inherit; font-size:.9rem; padding:3px 2px; background:transparent; }
+    .paper textarea.ans-line { border:1px solid #cbd5e1; border-radius:8px; }
+    .paper .opt { display:inline-flex; align-items:center; gap:4px; font-size:.88rem; margin:2px 10px 2px 0; }
+    .paper .opt input { accent-color:#0369a1; }
+    .paper .ioc-row { display:flex; align-items:center; gap:14px; margin-top:4px; flex-wrap:wrap; }
+    .paper .ioc-box { border:1px solid #cbd5e1; border-radius:8px; padding:3px 10px; display:inline-flex; gap:5px; align-items:center; font-size:.85rem; }
+    .no-print { }
+    @media print {
+      body { background:#fff !important; }
+      aside, header, #drawer, .no-print, nav { display:none !important; }
+      main { padding:0 !important; max-width:100% !important; }
+      .paper { box-shadow:none; border:none; max-width:100%; padding:0; }
+      .tab-section { display:block !important; }
+      .q { break-inside:avoid; }
+    }
+</style>
 </head>
 <body class="text-slate-800 antialiased">
   <div id="toast" class="hidden fixed top-4 right-4 z-50 px-4 py-2.5 rounded-xl text-sm shadow-lg"></div>
@@ -266,47 +297,93 @@
   function groupSections(items){ var order=[],map={}; items.forEach(function(it){ var s=it.section||'รายการ'; if(!map[s]){map[s]=[];order.push(s);} map[s].push(it); }); return order.map(function(s){return {section:s,items:map[s]};}); }
   function itemKey(it){ return (it.section||'')+'#'+it.item_no; }
 
+  var LIKERT=[['5','5 มากที่สุด'],['4','4 มาก'],['3','3 ปานกลาง'],['2','2 น้อย'],['1','1 น้อยที่สุด'],['NA','ไม่เกี่ยวข้อง']];
+  var AUDIT=['เกี่ยวข้อง-ครบ-ตรง','เกี่ยวข้อง-ครบ-ไม่ตรง','เกี่ยวข้อง-ขาด','ไม่เกี่ยวข้อง','ตรวจไม่ได้'];
   function inputFor(it){
     var k=itemKey(it), t=it.scale_type, name='f_'+esc(k);
-    function radios(opts){ return '<div class="flex flex-wrap gap-3 mt-1">'+opts.map(function(o){ var v=Array.isArray(o)?o[0]:o, l=Array.isArray(o)?o[1]:o; return '<label class="inline-flex items-center gap-1 text-sm"><input type="radio" name="'+name+'" value="'+esc(v)+'" data-k="'+esc(k)+'"> '+esc(l)+'</label>'; }).join('')+'</div>'; }
-    if(t==='likert5') return radios([['5','5'],['4','4'],['3','3'],['2','2'],['1','1'],['NA','ไม่เกี่ยวข้อง']]);
+    function radios(opts){ return '<div class="mt-1">'+opts.map(function(o){ var v=Array.isArray(o)?o[0]:o, l=Array.isArray(o)?o[1]:o; return '<label class="opt"><input type="radio" name="'+name+'" value="'+esc(v)+'" data-k="'+esc(k)+'"> '+esc(l)+'</label>'; }).join('')+'</div>'; }
+    if(t==='likert5') return radios(LIKERT);
     if(t==='checkbox3') return radios((it.options||'มี|ไม่มี|ไม่ทราบ').split('|'));
     if(t==='present4') return radios((it.options||'พบ|ไม่พบ|ไม่ได้สังเกต|ไม่เกี่ยวข้อง').split('|'));
     if(t==='choice') return radios((it.options||'').split('|').filter(Boolean));
-    if(t==='audit') return radios(['เกี่ยวข้อง-ครบ-ตรง','เกี่ยวข้อง-ครบ-ไม่ตรง','เกี่ยวข้อง-ขาด','ไม่เกี่ยวข้อง','ตรวจไม่ได้']);
-    if(t==='number') return '<input type="number" data-k="'+esc(k)+'" class="mt-1 w-40 px-3 py-1.5 rounded-lg border border-slate-200 text-sm">';
-    if(t==='date') return '<input type="date" data-k="'+esc(k)+'" class="mt-1 px-3 py-1.5 rounded-lg border border-slate-200 text-sm">';
-    return '<textarea data-k="'+esc(k)+'" rows="2" class="mt-1 w-full px-3 py-1.5 rounded-lg border border-slate-200 text-sm academic"></textarea>';
+    if(t==='audit') return radios(AUDIT);
+    if(t==='number') return '<input type="number" data-k="'+esc(k)+'" class="ans-line mt-1" style="max-width:220px">'+(it.options?'<span class="text-xs text-slate-400 ml-2">'+esc(it.options)+'</span>':'');
+    if(t==='date') return '<input type="date" data-k="'+esc(k)+'" class="ans-line mt-1" style="max-width:200px">';
+    return '<textarea data-k="'+esc(k)+'" rows="2" class="ans-line academic" style="margin-top:4px"></textarea>';
   }
 
+  // ส่วนนำของเครื่องมือ: วัตถุประสงค์ / นิยามศัพท์ (จาก Interpretations scope=objective/definition)
+  function frontOf(d){
+    var f={}; (d.interpretations||[]).forEach(function(r){ if(r.scope==='objective')f.objective=r.result; if(r.scope==='definition')f.definition=r.result; if(r.scope==='measure')f.measure=r.result; });
+    return f;
+  }
+  var SCALE_LEGEND={
+    likert5:{title:'เกณฑ์การให้คะแนน (มาตรวัด 5 ระดับ)', body:'5 = มากที่สุด · 4 = มาก · 3 = ปานกลาง · 2 = น้อย · 1 = น้อยที่สุด · “ไม่เกี่ยวข้อง” = ไม่นำมาคิดคะแนน'},
+    checkbox3:{title:'เกณฑ์การตอบ', body:'มี = พบอาการ/เหตุการณ์ · ไม่มี = ไม่พบ · ไม่ทราบ = ไม่สามารถระบุได้'},
+    present4:{title:'เกณฑ์การสังเกต', body:'พบ = ปฏิบัติ/พบเห็น · ไม่พบ = ไม่ปฏิบัติ · ไม่ได้สังเกต = ไม่มีโอกาสสังเกต · ไม่เกี่ยวข้อง = ไม่อยู่ในขอบเขต'},
+    audit:{title:'เกณฑ์การตรวจสอบคุณภาพข้อมูล', body:'พิจารณาความเกี่ยวข้อง (เกี่ยวข้อง/ไม่เกี่ยวข้อง) ความครบถ้วน (ครบ/ขาด) และความถูกต้องเทียบเวชระเบียน (ตรง/ไม่ตรง/ตรวจไม่ได้)'}
+  };
+  function legendFor(items){
+    var seen={},out=[];
+    items.forEach(function(it){ var t=it.scale_type; if(SCALE_LEGEND[t]&&!seen[t]){seen[t]=1;out.push(SCALE_LEGEND[t]);} });
+    return out.map(function(l){ return '<div class="legend blk"><b>'+esc(l.title)+':</b> '+esc(l.body)+'</div>'; }).join('');
+  }
+  var RIGHTS='ข้อมูลของท่านถูกเก็บเป็นความลับ ใช้เพื่อการวิจัยนี้เท่านั้น นำเสนอผลในภาพรวมโดยไม่ระบุตัวบุคคล และท่านมีสิทธิ์งดตอบข้อใดหรือยุติการเข้าร่วมได้โดยไม่มีผลกระทบต่อการรับบริการ';
+
   function renderFormPanel(panel, d, role){
-    var m=d.meta, groups=groupSections(d.items), html='';
-    html+='<div class="glass-card rounded-2xl border border-sky-100 p-4 mb-3 flex items-start justify-between gap-3 flex-wrap">'
-      +'<div><h3 class="font-bold text-slate-800">'+esc(m.name)+'</h3><p class="text-xs text-slate-500 mt-0.5">'+esc(m.instrument_id)+' · '+(CAT_LABEL[m.category]||m.category)+' · v'+d.version+' · '+(STATUS[m.status]?STATUS[m.status][0]:m.status)+' · '+d.items.length+' ข้อ</p></div>';
-    if(role==='expert') html+='<input id="expert-id" placeholder="รหัส/ชื่อผู้ทรง" class="px-3 py-1.5 rounded-lg border border-violet-200 text-xs">';
-    if(role==='respondent') html+='<div class="flex gap-2 flex-wrap"><input id="r-group" placeholder="กลุ่ม" class="px-3 py-1.5 rounded-lg border border-sky-200 text-xs w-24"><input id="r-round" placeholder="รอบ/ครั้งที่" class="px-3 py-1.5 rounded-lg border border-sky-200 text-xs w-28"></div>';
-    html+='</div>';
+    var m=d.meta, groups=groupSections(d.items), f=frontOf(d), html='';
+
+    // แถบเครื่องมือ (ไม่พิมพ์) — ระบุตัวผู้ตอบ + ปุ่มพิมพ์
+    html+='<div class="no-print flex items-center justify-between gap-3 flex-wrap mb-3">';
+    if(role==='expert') html+='<input id="expert-id" placeholder="รหัส/ชื่อผู้ทรงคุณวุฒิ" class="px-3 py-2 rounded-xl border border-violet-200 text-sm">';
+    else html+='<div class="flex gap-2 flex-wrap"><input id="r-group" placeholder="กลุ่ม (เช่น A)" class="px-3 py-2 rounded-xl border border-sky-200 text-sm w-28"><input id="r-round" placeholder="รอบ/ครั้งที่" class="px-3 py-2 rounded-xl border border-sky-200 text-sm w-32"></div>';
+    html+='<button onclick="window.print()" class="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium"><i data-lucide="printer" class="w-4 h-4"></i> พิมพ์/บันทึก PDF</button></div>';
 
     if(role==='expert' && m.status==='draft')
-      html+='<div class="bg-amber-50 border border-amber-200 rounded-xl p-3 mb-3 text-xs text-amber-800 flex items-center justify-between gap-2 flex-wrap"><span>เครื่องมือยังเป็นฉบับร่าง — ควร freeze เป็นฉบับส่งผู้ทรงก่อน</span><button onclick="doFreeze(\''+m.instrument_id+'\',\'sendToReview\')" class="px-3 py-1 rounded bg-violet-600 text-white font-semibold">ส่งให้ผู้ทรง (freeze)</button></div>';
+      html+='<div class="no-print bg-amber-50 border border-amber-200 rounded-xl p-3 mb-3 text-xs text-amber-800 flex items-center justify-between gap-2 flex-wrap"><span>เครื่องมือยังเป็นฉบับร่าง — ควร freeze เป็นฉบับส่งผู้ทรงก่อน</span><button onclick="doFreeze(\''+m.instrument_id+'\',\'sendToReview\')" class="px-3 py-1 rounded bg-violet-600 text-white font-semibold">ส่งให้ผู้ทรง (freeze)</button></div>';
     if(role==='respondent' && m.status!=='published')
-      html+='<div class="bg-amber-50 border border-amber-200 rounded-xl p-3 mb-3 text-xs text-amber-800 flex items-center justify-between gap-2 flex-wrap"><span>ยังไม่ใช่ฉบับใช้จริง — ควรเผยแพร่ก่อนเก็บข้อมูลกลุ่มตัวอย่าง</span><button onclick="doFreeze(\''+m.instrument_id+'\',\'publish\')" class="px-3 py-1 rounded bg-emerald-600 text-white font-semibold">เผยแพร่ใช้จริง</button></div>';
+      html+='<div class="no-print bg-amber-50 border border-amber-200 rounded-xl p-3 mb-3 text-xs text-amber-800 flex items-center justify-between gap-2 flex-wrap"><span>ยังไม่ใช่ฉบับใช้จริง — ควรเผยแพร่ก่อนเก็บข้อมูลกลุ่มตัวอย่าง</span><button onclick="doFreeze(\''+m.instrument_id+'\',\'publish\')" class="px-3 py-1 rounded bg-emerald-600 text-white font-semibold">เผยแพร่ใช้จริง</button></div>';
 
+    // ===== กระดาษคำตอบ =====
+    html+='<div class="paper">';
+    var roleTag = role==='expert' ? 'แบบประเมินคุณภาพเครื่องมือโดยผู้ทรงคุณวุฒิ (IOC)' : (m.status==='published'?'ฉบับใช้จริง (เก็บข้อมูลกลุ่มตัวอย่าง)':'ฉบับทดลองใช้ (Try-out)');
+    html+='<p class="doc-sub">โครงการวิจัยการพัฒนารูปแบบการเฝ้าระวังการติดเชื้อที่ตำแหน่งผ่าตัดเปลี่ยนข้อเข่าเทียมหลังจำหน่าย (TKR-SSI)</p>';
+    html+='<h1 class="doc-title">'+esc(m.name)+'</h1>';
+    html+='<p class="doc-sub">'+esc(roleTag)+' · รหัส '+esc(m.instrument_id)+' · ฉบับที่ '+esc(d.version)+' · '+(CAT_LABEL[m.category]||esc(m.category))+'</p>';
+    html+='<hr class="doc-rule">';
+
+    // ----- ส่วนนำ (คำชี้แจง) -----
+    html+='<div class="front">';
+    if(f.objective) html+='<div class="blk"><h4>วัตถุประสงค์ของเครื่องมือ</h4><div>'+esc(f.objective)+'</div></div>';
+    if(f.definition) html+='<div class="blk"><h4>นิยามศัพท์ที่เกี่ยวข้อง</h4><div>'+esc(f.definition)+'</div></div>';
+
+    if(role==='expert'){
+      html+='<div class="blk"><h4>คำชี้แจงสำหรับผู้ทรงคุณวุฒิ</h4><div>โปรดพิจารณาความสอดคล้องของข้อคำถามแต่ละข้อกับวัตถุประสงค์และนิยามข้างต้น แล้วให้คะแนนดัชนีความสอดคล้อง (IOC)</div></div>';
+      html+='<div class="legend blk"><b>เกณฑ์การให้คะแนน IOC:</b> +1 = แน่ใจว่าข้อคำถามวัดได้ตรงตามวัตถุประสงค์ · 0 = ไม่แน่ใจ · −1 = แน่ใจว่าไม่ตรง<br><b>เกณฑ์ผ่านรายข้อ:</b> ค่าดัชนี IOC ตั้งแต่ 0.50 ขึ้นไป (Rovinelli &amp; Hambleton)</div>';
+    } else {
+      html+='<div class="blk"><h4>คำชี้แจงการตอบ</h4><div>โปรดตอบตามความเป็นจริงให้ครบทุกข้อที่เกี่ยวข้องกับท่าน แบบประกอบด้วย '+d.items.length+' ข้อ ใน '+groups.length+' ตอน</div></div>';
+      if(f.measure) html+='<div class="legend blk"><b>การวัด:</b> '+esc(f.measure)+'</div>';
+      html+=legendFor(d.items);
+    }
+    html+='<div class="blk" style="font-size:.82rem;color:#64748b"><b>การพิทักษ์สิทธิ์:</b> '+RIGHTS+'</div>';
+    html+='</div><hr class="doc-rule">';
+
+    // ----- ข้อคำถาม -----
     groups.forEach(function(g){
-      html+='<div class="glass-card rounded-2xl border border-sky-100 p-4 mb-3"><h4 class="font-bold text-sm text-sky-800 mb-3 pb-2 border-b border-slate-100">'+esc(g.section)+'</h4>';
+      html+='<div class="sec-title">'+esc(g.section)+'</div>';
       var lastD='';
       g.items.forEach(function(it){
-        if(it.domain && it.domain!==lastD){ html+='<div class="text-xs font-semibold text-slate-500 mt-3 mb-1">• '+esc(it.domain)+'</div>'; lastD=it.domain; }
-        html+='<div class="py-2 border-b border-slate-50 last:border-0"><div class="text-sm academic"><span class="text-slate-400 mr-1">'+esc(it.item_no)+'.</span>'+esc(it.text)+'</div>';
+        if(it.domain && it.domain!==lastD){ html+='<div class="domain-title">• '+esc(it.domain)+'</div>'; lastD=it.domain; }
+        html+='<div class="q"><div class="num">'+esc(it.item_no)+'.</div><div class="body"><div>'+esc(it.text)+'</div>';
         if(role==='respondent') html+=inputFor(it);
-        if(role==='expert') html+='<div class="flex flex-wrap gap-3 mt-1 items-center">'+['+1','0','-1'].map(function(v){ return '<label class="inline-flex items-center gap-1 text-sm"><input type="radio" name="ioc_'+esc(itemKey(it))+'" value="'+v+'" data-ioc="'+esc(itemKey(it))+'" data-no="'+esc(it.item_no)+'"> '+v+'</label>'; }).join('')+'<input placeholder="ข้อเสนอแนะ" data-cmt="'+esc(itemKey(it))+'" class="flex-1 min-w-[150px] px-2 py-1 rounded border border-slate-200 text-xs academic"></div>';
-        html+='</div>';
+        else html+='<div class="ioc-row">'+[['+1','+1'],['0','0'],['-1','−1']].map(function(v){ return '<label class="ioc-box"><input type="radio" name="ioc_'+esc(itemKey(it))+'" value="'+v[0]+'" data-ioc="'+esc(itemKey(it))+'" data-no="'+esc(it.item_no)+'"> '+v[1]+'</label>'; }).join('')+'<input placeholder="ข้อเสนอแนะ/ข้อควรปรับ" data-cmt="'+esc(itemKey(it))+'" class="ans-line academic" style="flex:1;min-width:160px"></div>';
+        html+='</div></div>';
       });
-      html+='</div>';
     });
+    html+='</div>'; // .paper
 
-    if(role==='expert') html+='<button onclick="submitExpert(\''+m.instrument_id+'\','+d.version+')" class="w-full py-2.5 rounded-xl bg-violet-600 text-white font-semibold hover:bg-violet-700">ส่งคะแนน IOC</button>';
-    if(role==='respondent') html+='<button onclick="submitRespondent(\''+m.instrument_id+'\','+d.version+')" class="w-full py-2.5 rounded-xl hero-gradient text-white font-semibold">บันทึกคำตอบ</button>';
+    if(role==='expert') html+='<button onclick="submitExpert(\''+m.instrument_id+'\','+d.version+')" class="no-print w-full mt-4 py-2.5 rounded-xl bg-violet-600 text-white font-semibold hover:bg-violet-700">ส่งคะแนน IOC</button>';
+    else html+='<button onclick="submitRespondent(\''+m.instrument_id+'\','+d.version+')" class="no-print w-full mt-4 py-2.5 rounded-xl hero-gradient text-white font-semibold">บันทึกคำตอบ</button>';
     panel.innerHTML=html;
   }
 
