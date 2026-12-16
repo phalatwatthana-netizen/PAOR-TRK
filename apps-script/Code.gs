@@ -63,6 +63,7 @@ function doGet(e) {
       case 'responses':   return _json({ status: 'ok', data: getResponses(p.id, p.version) });
       case 'analysis':    return _json({ status: 'ok', data: getAnalysis(p.id, p.version) });
       case 'glossary':    return _json({ status: 'ok', data: readTable(SHEETS.GLOSSARY) });
+      case 'status':      return _json({ status: 'ok', data: getStatus() });
       default:            return _json({ status: 'error', message: 'Unknown action: ' + action });
     }
   } catch (err) {
@@ -88,6 +89,7 @@ function doPost(e) {
       case 'submitReview':    return _json({ status: 'ok', data: submitReview(body) });
       case 'submitResponse':  return _json({ status: 'ok', data: submitResponse(body) });
       case 'submitKappaPair': return _json({ status: 'ok', data: submitKappaPair(body) });
+      case 'reseedFrontMatter': return _json({ status: 'ok', data: reseedFrontMatter() });
       default:                return _json({ status: 'error', message: 'Unknown action: ' + action });
     }
   } catch (err) {

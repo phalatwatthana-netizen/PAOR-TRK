@@ -57,6 +57,55 @@ function seedGlossary() {
   return defs.length;
 }
 
+/**
+ * เขียน "ส่วนนำ + Glossary" ใหม่ทั้งหมดด้วยข้อความทางการ (เขียนทับของเดิม)
+ * ลบเฉพาะแถว scope ของส่วนนำ (objective/definition/measure/maps/instruction/rights)
+ * และล้าง Glossary แล้วเขียนใหม่ — ไม่แตะ items/versions/responses/reviews
+ */
+function reseedFrontMatter() {
+  var sh = getSheet(SHEETS.INTERPRETATIONS);
+  var values = sh.getDataRange().getValues();
+  var head = values[0];
+  var iScope = head.indexOf('scope');
+  var front = { objective: 1, definition: 1, measure: 1, maps: 1, instruction: 1, rights: 1 };
+  for (var i = values.length - 1; i >= 1; i--) {
+    if (front[values[i][iScope]]) sh.deleteRow(i + 1);
+  }
+  var defs = _instrumentDefs();
+  var added = 0;
+  defs.forEach(function (d) {
+    if (!d.front) return;
+    if (d.front.objective)   { sh.appendRow([d.id, 'F1', 'objective', '', d.front.objective, '']); added++; }
+    if (d.front.definition)  { sh.appendRow([d.id, 'F2', 'definition', '', d.front.definition, '']); added++; }
+    if (d.front.measure)     { sh.appendRow([d.id, 'F3', 'measure', '', d.front.measure, '']); added++; }
+    if (d.front.maps)        { sh.appendRow([d.id, 'F4', 'maps', '', d.front.maps, '']); added++; }
+    if (d.front.instruction) { sh.appendRow([d.id, 'F5', 'instruction', '', d.front.instruction, '']); added++; }
+    if (d.front.rights)      { sh.appendRow([d.id, 'F6', 'rights', '', d.front.rights, '']); added++; }
+  });
+  var g = getSheet(SHEETS.GLOSSARY);
+  var last = g.getLastRow();
+  if (last > 1) g.deleteRows(2, last - 1);
+  var gl = _glossaryDefs();
+  gl.forEach(function (x, i) { g.appendRow([i + 1, x[0], x[1]]); });
+  var result = { frontRows: added, glossaryRows: gl.length };
+  Logger.log(JSON.stringify(result));
+  return result;
+}
+
+/** รายงานจำนวนแถวในแต่ละชีต เพื่อตรวจสอบว่าข้อมูลครบหรือไม่ */
+function getStatus() {
+  var out = {};
+  Object.keys(SHEETS).forEach(function (k) {
+    var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEETS[k]);
+    out[SHEETS[k]] = sh ? Math.max(0, sh.getLastRow() - 1) : 'ไม่มีชีต';
+  });
+  var interps = readTable(SHEETS.INTERPRETATIONS);
+  out.frontRows = interps.filter(function (r) {
+    return ['objective', 'definition', 'measure', 'maps', 'instruction', 'rights'].indexOf(r.scope) >= 0;
+  }).length;
+  return out;
+}
+
 function _glossaryDefs() {
   return [
     ['การติดเชื้อที่ตำแหน่งผ่าตัดเปลี่ยนข้อเข่าเทียม', 'ภาวะติดเชื้อที่เกี่ยวข้องกับการผ่าตัดเปลี่ยนข้อเข่าเทียมซึ่งได้รับการทบทวนหลักฐานและจัดจำแนกตามนิยาม SSI ตามเกณฑ์มาตรฐาน NHSN สำหรับหัตถการ KPRO โดยการติดเชื้อชั้นตื้นมีกรอบเฝ้าระวัง 30 วัน และชั้นลึกหรืออวัยวะ/ช่องว่างมีกรอบ 90 วัน นับวันผ่าตัดเป็นวันที่ 1 (CDC, 2026a)'],
