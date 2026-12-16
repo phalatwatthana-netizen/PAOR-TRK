@@ -50,12 +50,12 @@
     .paper .ioc-box { border:1px solid #cbd5e1; border-radius:8px; padding:3px 10px; display:inline-flex; gap:5px; align-items:center; font-size:.85rem; }
     /* ===== รูปแบบตอบผู้ทรง: 3 คอลัมน์แถวเดียว ซ้าย→ขวา คำถาม | คะแนน 4 สี | ข้อเสนอแนะ ===== */
     .cvi-item { padding:12px 2px; border-bottom:1px solid #eef2f7; }
-    .cvi-row { display:flex; gap:12px; align-items:stretch; flex-wrap:wrap; }
-    .cvi-q { flex:2 1 200px; min-width:170px; font-size:.92rem; color:#1e293b; line-height:1.55; align-self:center; }
+    .cvi-row { display:grid; grid-template-columns:minmax(0,1.3fr) auto minmax(150px,1fr); gap:14px; align-items:center; }
+    .cvi-q { min-width:0; font-size:.92rem; color:#1e293b; line-height:1.55; }
     .cvi-no { display:inline-flex; min-width:1.6em; justify-content:center; font-weight:700; color:#6d28d9; margin-right:4px; }
-    .cvi-grid { flex:0 0 auto; width:min(100%,360px); display:grid; grid-template-columns:repeat(4,1fr); gap:5px; }
-    .cvi-note-col { flex:1 1 150px; min-width:140px; display:flex; }
-    @media (max-width:640px){ .cvi-grid { grid-template-columns:repeat(4,1fr); width:100%; } .cvi-note-col { flex-basis:100%; } }
+    .cvi-grid { width:360px; max-width:100%; display:grid; grid-template-columns:repeat(4,1fr); gap:5px; }
+    .cvi-note-col { display:flex; min-width:0; }
+    @media (max-width:860px){ .cvi-row { grid-template-columns:1fr; } .cvi-grid { width:100%; } }
     @media (max-width:380px){ .cvi-grid { grid-template-columns:repeat(2,1fr); } }
     .cvi-opt { position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; gap:2px; padding:9px 4px; border-radius:14px; border:1.5px solid #e5e9f0; background:linear-gradient(135deg,#ffffff,#f6f8fc); cursor:pointer; font-size:.7rem; font-weight:600; color:#64748b; transition:all .18s; box-shadow:0 1px 2px rgba(15,23,42,.04); }
     .cvi-opt .n { font-size:1.05rem; font-weight:800; line-height:1; }
