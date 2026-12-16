@@ -158,6 +158,8 @@
         <section id="tab-deploy" class="tab-section hidden space-y-4 fade-in"></section>
         <section id="tab-analytics" class="tab-section hidden space-y-4 fade-in"></section>
 
+        <section id="tab-glossary" class="tab-section hidden space-y-4 fade-in"></section>
+
         <section id="tab-sheets" class="tab-section hidden space-y-4 fade-in">
           <div class="glass-card rounded-3xl p-5 shadow-soft border border-sky-100 space-y-3">
             <h4 class="font-bold text-slate-700">เชื่อมต่อ Google Sheets</h4>
@@ -198,6 +200,7 @@
     ['tryout','เก็บข้อมูล (Try-out/ใช้จริง)','flask-conical','บันทึกคำตอบผู้ทรง/กลุ่มตัวอย่าง'],
     ['deploy','ลิงก์แยกกลุ่ม & QR','share-2','สร้างลิงก์เก็บข้อมูลแยกบทบาท-กลุ่ม'],
     ['analytics','วิเคราะห์สถิติ & รายงานผล','bar-chart-3','CVI, Cronbach, kappa, ค่าเฉลี่ย/แปลผล'],
+    ['glossary','นิยามศัพท์เฉพาะ','book-open','อภิธานศัพท์ของการวิจัย (บทที่ 1)'],
     ['sheets','เชื่อมต่อ Google Sheets','sheet','ตั้งค่า Web App URL และ setup']
   ];
 
@@ -226,6 +229,7 @@
     if(tab==='tryout') renderWork('tryout','respondent');
     if(tab==='deploy') renderDeploy();
     if(tab==='analytics') renderWork('analytics','analysis');
+    if(tab==='glossary') renderGlossary();
     icons();
   }
 
@@ -320,7 +324,7 @@
 
   // ส่วนนำของเครื่องมือ: วัตถุประสงค์ / นิยามศัพท์ (จาก Interpretations scope=objective/definition)
   function frontOf(d){
-    var f={}; (d.interpretations||[]).forEach(function(r){ if(r.scope==='objective')f.objective=r.result; if(r.scope==='definition')f.definition=r.result; if(r.scope==='measure')f.measure=r.result; if(r.scope==='maps')f.maps=r.result; });
+    var f={}; (d.interpretations||[]).forEach(function(r){ if(r.scope==='objective')f.objective=r.result; if(r.scope==='definition')f.definition=r.result; if(r.scope==='measure')f.measure=r.result; if(r.scope==='maps')f.maps=r.result; if(r.scope==='instruction')f.instruction=r.result; if(r.scope==='rights')f.rights=r.result; });
     return f;
   }
   var SCALE_LEGEND={
@@ -334,7 +338,7 @@
     items.forEach(function(it){ var t=it.scale_type; if(SCALE_LEGEND[t]&&!seen[t]){seen[t]=1;out.push(SCALE_LEGEND[t]);} });
     return out.map(function(l){ return '<div class="legend blk"><b>'+esc(l.title)+':</b> '+esc(l.body)+'</div>'; }).join('');
   }
-  var RIGHTS='ข้อมูลของท่านถูกเก็บเป็นความลับ ใช้เพื่อการวิจัยนี้เท่านั้น นำเสนอผลในภาพรวมโดยไม่ระบุตัวบุคคล และท่านมีสิทธิ์งดตอบข้อใดหรือยุติการเข้าร่วมได้โดยไม่มีผลกระทบต่อการรับบริการ';
+  var RIGHTS='ข้อมูลทั้งหมดจะถูกเก็บรักษาเป็นความลับอย่างเคร่งครัด ใช้รหัสแทนชื่อ ใช้เพื่อการวิจัยเท่านั้น และนำเสนอผลในภาพรวมโดยไม่เปิดเผยข้อมูลที่ระบุตัวตนได้ ท่านมีสิทธิ์ปฏิเสธการตอบหรือถอนตัวได้ตลอดเวลา โดยไม่มีผลกระทบต่อการรักษาพยาบาลหรือการปฏิบัติงานของท่าน';
 
   function renderFormPanel(panel, d, role){
     var m=d.meta, groups=groupSections(d.items), f=frontOf(d), html='';
@@ -368,11 +372,12 @@
       html+='<div class="blk"><h4>คำชี้แจงสำหรับผู้ทรงคุณวุฒิ</h4><div>โปรดพิจารณาความสอดคล้องของข้อคำถามแต่ละข้อกับวัตถุประสงค์และนิยามข้างต้น แล้วให้คะแนนความสอดคล้องแบบมาตราส่วน 4 ระดับ</div></div>';
       html+='<div class="legend blk"><b>เกณฑ์การให้คะแนน (มาตรา 4 ระดับ):</b> 4 = สอดคล้องมาก · 3 = สอดคล้อง ปรับเล็กน้อย · 2 = ต้องปรับมาก · 1 = ไม่สอดคล้อง (ข้อที่ได้ 3–4 นับว่า “สอดคล้อง”)<br><b>เกณฑ์ผ่าน:</b> I-CVI รายข้อ = 1.00 (ผู้ทรง 3 ท่านเห็นสอดคล้องครบ) และ S-CVI/Ave ทั้งฉบับ ≥ 0.90 (Polit &amp; Beck, 2006)</div>';
     } else {
-      html+='<div class="blk"><h4>คำชี้แจงการตอบ</h4><div>โปรดตอบตามความเป็นจริงให้ครบทุกข้อที่เกี่ยวข้องกับท่าน แบบประกอบด้วย '+d.items.length+' ข้อ ใน '+groups.length+' ตอน</div></div>';
+      var instr=f.instruction||('โปรดตอบตามความเป็นจริงให้ครบทุกข้อที่เกี่ยวข้องกับท่าน แบบประกอบด้วย '+d.items.length+' ข้อ ใน '+groups.length+' ตอน');
+      html+='<div class="blk"><h4>คำชี้แจงการตอบ</h4><div>'+esc(instr)+'</div></div>';
       if(f.measure) html+='<div class="legend blk"><b>การวัด:</b> '+esc(f.measure)+'</div>';
       html+=legendFor(d.items);
     }
-    html+='<div class="blk" style="font-size:.82rem;color:#64748b"><b>การพิทักษ์สิทธิ์:</b> '+RIGHTS+'</div>';
+    html+='<div class="blk" style="font-size:.82rem;color:#64748b"><b>การพิทักษ์สิทธิ์:</b> '+esc(f.rights||RIGHTS)+'</div>';
     html+='</div><hr class="doc-rule">';
 
     // ----- ข้อคำถาม -----
@@ -480,6 +485,18 @@
     apiPost({action:'submitKappaPair',instrument_id:id,version:version,case_id:caseId,pairs:pairs})
     .then(function(res){ var ok=res.status==='ok'; toast(ok?'บันทึกคู่แล้ว ✓ ('+res.data.count+' ข้อ)':'ผิดพลาด: '+(res.message||''),ok); if(ok) switchTab('analytics'); })
     .catch(function(e){ toast('ส่งไม่สำเร็จ: '+e.message,false); });
+  }
+
+  var GLOSSARY=[];
+  function renderGlossary(){
+    var host=document.getElementById('tab-glossary');
+    host.innerHTML='<div class="glass-card rounded-3xl p-5 shadow-soft border border-sky-100"><h4 class="font-bold text-slate-700 mb-1">นิยามศัพท์เฉพาะของการวิจัย</h4><p class="text-xs text-slate-500 mb-3">อภิธานศัพท์ตามบทที่ 1 (ดึงจากชีต Glossary)</p><div id="gloss-body"><p class="text-sm text-slate-400">กำลังโหลด...</p></div></div>';
+    apiGet({action:'glossary'}).then(function(res){
+      GLOSSARY=(res.status==='ok'&&res.data)||[];
+      var b=document.getElementById('gloss-body'); if(!b) return;
+      if(!GLOSSARY.length){ b.innerHTML='<p class="text-sm text-slate-400">ยังไม่มีข้อมูลนิยามศัพท์ — ไปที่ "เชื่อมต่อ Google Sheets" แล้วกดรัน setup หรือ "เติมส่วนนำให้ชีตเดิม"</p>'; return; }
+      b.innerHTML='<div class="space-y-3 academic">'+GLOSSARY.map(function(g){ return '<div class="border-l-4 border-sky-300 pl-3"><p class="font-semibold text-slate-800">'+esc(g.term_no)+'. '+esc(g.term)+'</p><p class="text-sm text-slate-600 mt-0.5">'+esc(g.definition)+'</p></div>'; }).join('')+'</div>';
+    }).catch(function(e){ var b=document.getElementById('gloss-body'); if(b) b.innerHTML='<p class="text-sm text-rose-500">โหลดไม่สำเร็จ: '+esc(e.message)+'</p>'; });
   }
 
   function renderDeploy(){
