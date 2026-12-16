@@ -386,13 +386,119 @@
     var host=document.getElementById('tab-ioc');
     host.innerHTML='<div class="glass-card rounded-2xl border border-violet-100 p-4 mb-3 flex items-center justify-between gap-3 flex-wrap">'
       +'<div><p class="text-xs text-slate-500">ลิงก์สำหรับผู้ทรงคุณวุฒิ</p><p class="font-bold text-slate-800"><i data-lucide="user-check" class="w-4 h-4 inline"></i> '+esc(EXPERT_ID)+'</p></div>'
-      +'<div class="flex gap-2"><button onclick="reviewAllNext()" class="px-4 py-2 rounded-xl bg-violet-600 text-white text-sm font-semibold hover:bg-violet-700">ตรวจทั้งหมด (ต่อเนื่อง)</button>'
-      +'<button onclick="loadReviewStatus()" class="px-3 py-2 rounded-xl bg-slate-100 text-slate-700 text-sm font-semibold">รีเฟรช</button></div></div>'
+      +'<button onclick="loadReviewStatus()" class="px-3 py-2 rounded-xl bg-slate-100 text-slate-700 text-sm font-semibold">รีเฟรช</button></div>'
+      // ----- เลือกวิธีตรวจ -----
+      +'<div class="grid sm:grid-cols-2 gap-3 mb-3">'
+      +'<button onclick="reviewAllOnePage()" class="text-left glass-card rounded-2xl border-2 border-violet-200 p-4 hover:shadow-glow hover:border-violet-400 transition"><div class="flex items-center gap-2 mb-1"><i data-lucide="list-checks" class="w-5 h-5 text-violet-600"></i><span class="font-bold text-slate-800">ตรวจทุกชุด (หน้าเดียว)</span></div><p class="text-xs text-slate-500">แสดงทุกเครื่องมือต่อกันยาวในหน้าเดียว ให้คะแนนครบแล้วกด “ส่งทั้งหมด” ครั้งเดียว</p></button>'
+      +'<button onclick="document.getElementById(\'hub-cards\').scrollIntoView({behavior:\'smooth\'})" class="text-left glass-card rounded-2xl border-2 border-sky-200 p-4 hover:shadow-glow hover:border-sky-400 transition"><div class="flex items-center gap-2 mb-1"><i data-lucide="layout-grid" class="w-5 h-5 text-sky-600"></i><span class="font-bold text-slate-800">ตรวจทีละชุด</span></div><p class="text-xs text-slate-500">เลือกเครื่องมือจากการ์ดด้านล่าง ตรวจและส่งทีละชุดแยกกัน</p></button>'
+      +'</div>'
       +'<div id="hub-cards" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3"><p class="text-sm text-slate-400">กำลังโหลด...</p></div>';
     icons();
     // ถ้ายังไม่มีรายการเครื่องมือ (เปิดจากลิงก์ตรง) ให้โหลดก่อน แล้วค่อยวาดการ์ด
     if(!INSTRUMENTS.length) loadInstruments().then(loadReviewStatus);
     else loadReviewStatus();
+  }
+
+  // ================= โหมดตรวจทุกชุดในหน้าเดียว =================
+  var ALL_KEY='__ALL__';
+  function allDraftKey(){ return draftKey(EXPERT_ID,ALL_KEY,0); }
+  function reviewAllOnePage(){
+    EXPERT_HUB=false;
+    var host=document.getElementById('tab-ioc');
+    host.innerHTML='<p class="text-sm text-slate-400">กำลังโหลดทุกเครื่องมือ...</p>';
+    if(!INSTRUMENTS.length){ host.innerHTML='<p class="text-sm text-slate-400">ยังไม่มีเครื่องมือให้ตรวจ</p>'; return; }
+    Promise.all(INSTRUMENTS.map(function(it){ return apiGet({action:'instrument',id:it.instrument_id}).then(function(r){ return r.status==='ok'?r.data:null; }).catch(function(){ return null; }); }))
+    .then(function(list){ renderExpertAll(list.filter(Boolean)); });
+  }
+
+  function renderExpertAll(details){
+    var host=document.getElementById('tab-ioc');
+    var html='<div class="no-print flex items-center justify-between gap-3 flex-wrap mb-3">'
+      +'<button onclick="backToHub()" class="px-3 py-2 rounded-xl bg-violet-100 text-violet-800 text-sm font-semibold hover:bg-violet-200"><i data-lucide="arrow-left" class="w-4 h-4 inline"></i> หน้ารวม</button>'
+      +'<span class="px-3 py-2 rounded-xl bg-violet-50 border border-violet-200 text-sm text-violet-800">ผู้ทรง: <b>'+esc(EXPERT_ID)+'</b> · ตรวจทุกชุดในหน้าเดียว</span>'
+      +'<button onclick="window.print()" class="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium"><i data-lucide="printer" class="w-4 h-4"></i> พิมพ์/บันทึก PDF</button></div>'
+      +'<div id="live-score" class="no-print sticky top-2 z-20 mb-3 px-4 py-2.5 rounded-xl bg-white/90 backdrop-blur border border-violet-200 text-sm text-slate-700 shadow-soft"></div>'
+      +'<div class="paper"><p class="doc-sub">โครงการวิจัยการพัฒนารูปแบบการเฝ้าระวังการติดเชื้อที่ตำแหน่งผ่าตัดเปลี่ยนข้อเข่าเทียมหลังจำหน่าย (TKR-SSI)</p>'
+      +'<h1 class="doc-title">แบบประเมินความตรงเชิงเนื้อหาโดยผู้ทรงคุณวุฒิ (CVI) — ทุกเครื่องมือ</h1>'
+      +'<div class="legend blk"><b>เกณฑ์การให้คะแนน (มาตรา 4 ระดับ):</b> 4 = สอดคล้องมาก · 3 = สอดคล้อง ปรับเล็กน้อย · 2 = ต้องปรับมาก · 1 = ไม่สอดคล้อง (ข้อที่ได้ 3–4 นับว่า “สอดคล้อง”)<br><b>เกณฑ์ผ่าน:</b> I-CVI รายข้อ = 1.00 และ S-CVI/Ave ≥ 0.90 (Polit &amp; Beck, 2006)</div>';
+    details.forEach(function(d,idx){
+      var m=d.meta, groups=groupSections(d.items), f=frontOf(d);
+      html+='<hr class="doc-rule"><div class="sec-title" style="font-size:1.05rem">ชุดที่ '+(idx+1)+' · '+esc(m.name)+'</div>';
+      html+='<p class="doc-sub" style="text-align:left">รหัส '+esc(m.instrument_id)+' · ฉบับที่ '+esc(d.version)+' · '+(CAT_LABEL[m.category]||esc(m.category))+'</p>';
+      if(f.maps) html+='<p class="doc-sub" style="text-align:left;color:#0369a1">'+esc(f.maps)+'</p>';
+      if(f.objective) html+='<div class="blk"><h4>วัตถุประสงค์</h4><div>'+esc(f.objective)+'</div></div>';
+      if(f.definition) html+='<div class="blk"><h4>นิยามศัพท์</h4><div>'+esc(f.definition)+'</div></div>';
+      groups.forEach(function(g){
+        html+='<div class="sec-title">'+esc(g.section)+'</div>';
+        var lastD='';
+        g.items.forEach(function(it){
+          if(it.domain && it.domain!==lastD){ html+='<div class="domain-title">• '+esc(it.domain)+'</div>'; lastD=it.domain; }
+          var key=m.instrument_id+'||'+itemKey(it);
+          html+='<div class="q"><div class="num">'+esc(it.item_no)+'.</div><div class="body"><div>'+esc(it.text)+'</div>'
+            +'<div class="ioc-row">'+[['4','4 สอดคล้องมาก'],['3','3 ปรับเล็กน้อย'],['2','2 ต้องปรับมาก'],['1','1 ไม่สอดคล้อง']].map(function(v){ return '<label class="ioc-box"><input type="radio" name="ioc_'+esc(key)+'" value="'+v[0]+'" data-ioc="'+esc(key)+'" data-inst="'+esc(m.instrument_id)+'" data-no="'+esc(it.item_no)+'"> '+v[1]+'</label>'; }).join('')
+            +'<input placeholder="ข้อเสนอแนะ/ข้อควรปรับ" data-cmt="'+esc(key)+'" data-inst="'+esc(m.instrument_id)+'" class="ans-line academic" style="flex:1;min-width:160px"></div></div></div>';
+        });
+      });
+    });
+    html+='</div><button onclick="submitExpertAll()" class="no-print w-full mt-4 py-3 rounded-xl bg-violet-600 text-white font-semibold hover:bg-violet-700">ส่งคะแนนความตรงทั้งหมด ('+details.length+' ชุด)</button>';
+    host.innerHTML=html;
+    restoreAllDraft();
+    bindExpertAllLive();
+    icons();
+  }
+
+  function bindExpertAllLive(){
+    function snap(){
+      var ioc={},cmt={};
+      document.querySelectorAll('[data-ioc]').forEach(function(el){ if(el.checked) ioc[el.getAttribute('data-ioc')]=el.value; });
+      document.querySelectorAll('[data-cmt]').forEach(function(el){ if(el.value) cmt[el.getAttribute('data-cmt')]=el.value; });
+      return {ioc:ioc,cmt:cmt,ts:Date.now()};
+    }
+    function update(){
+      var s=snap(), total=document.querySelectorAll('.ioc-row').length, rated=Object.keys(s.ioc).length, rel=0;
+      Object.keys(s.ioc).forEach(function(k){ if(Number(s.ioc[k])>=3) rel++; });
+      var scvi=rated?Math.round(rel/rated*100):0;
+      var b=document.getElementById('live-score');
+      if(b) b.innerHTML='ให้คะแนนแล้ว <b>'+rated+'/'+total+'</b> ข้อ · สอดคล้อง (3–4) <b>'+rel+'</b> ข้อ · คะแนนความสอดคล้องของท่าน <b class="text-violet-700">'+scvi+'%</b>'+(rated<total?' · <span class="text-amber-600">ร่างถูกบันทึกอัตโนมัติ</span>':' · <span class="text-emerald-600">ครบแล้ว พร้อมส่ง</span>');
+      clearTimeout(LIVE_TIMER); LIVE_TIMER=setTimeout(function(){ try{ localStorage.setItem(allDraftKey(), JSON.stringify(s)); }catch(e){} },500);
+    }
+    var host=document.getElementById('tab-ioc');
+    host.addEventListener('change',update); host.addEventListener('input',update);
+    update();
+  }
+  function restoreAllDraft(){
+    var dr; try{ dr=JSON.parse(localStorage.getItem(allDraftKey())||'null'); }catch(e){ dr=null; }
+    if(!dr) return;
+    if(dr.ioc) Object.keys(dr.ioc).forEach(function(k){ var el=document.querySelector('[data-ioc="'+(window.CSS&&CSS.escape?CSS.escape(k):k)+'"][value="'+dr.ioc[k]+'"]'); if(el) el.checked=true; });
+    if(dr.cmt) Object.keys(dr.cmt).forEach(function(k){ var el=document.querySelector('[data-cmt="'+(window.CSS&&CSS.escape?CSS.escape(k):k)+'"]'); if(el) el.value=dr.cmt[k]; });
+  }
+
+  function submitExpertAll(){
+    var byInst={};
+    document.querySelectorAll('[data-ioc]').forEach(function(el){ if(el.checked){ var inst=el.getAttribute('data-inst'), key=el.getAttribute('data-ioc'); (byInst[inst]=byInst[inst]||{})[key]={item_no:el.getAttribute('data-no'),cvi_rating:el.value}; } });
+    document.querySelectorAll('[data-cmt]').forEach(function(el){ var inst=el.getAttribute('data-inst'), key=el.getAttribute('data-cmt'); if(byInst[inst]&&byInst[inst][key]) byInst[inst][key].comment=el.value; });
+    var insts=Object.keys(byInst);
+    if(!insts.length){ toast('ยังไม่ได้ให้คะแนน',false); return; }
+    var total=document.querySelectorAll('.ioc-row').length;
+    var rated=0; insts.forEach(function(i){ rated+=Object.keys(byInst[i]).length; });
+    if(rated<total && !confirm('ยังให้คะแนนไม่ครบ ('+rated+'/'+total+' ข้อ)\nต้องการส่งเท่าที่ทำไว้เลยหรือไม่? (ร่างถูกบันทึกอัตโนมัติอยู่แล้ว)')) return;
+    showModal('<div class="text-center"><i data-lucide="loader" class="w-8 h-8 mx-auto text-violet-500 animate-spin"></i><p class="text-sm text-slate-500 mt-2">กำลังส่งคะแนน '+insts.length+' ชุด...</p></div>');
+    var vmap={}; INSTRUMENTS.forEach(function(it){ vmap[it.instrument_id]=it.current_version; });
+    Promise.all(insts.map(function(inst){
+      var reviews=Object.keys(byInst[inst]).map(function(k){ return byInst[inst][k]; });
+      return apiPost({action:'submitReview',instrument_id:inst,version:vmap[inst],expert_id:EXPERT_ID,reviews:reviews}).then(function(r){ return r.status==='ok'; }).catch(function(){ return false; });
+    })).then(function(results){
+      var okN=results.filter(Boolean).length;
+      try{ localStorage.removeItem(allDraftKey()); }catch(e){}
+      var relAll=0; insts.forEach(function(i){ Object.keys(byInst[i]).forEach(function(k){ if(Number(byInst[i][k].cvi_rating)>=3) relAll++; }); });
+      var scvi=rated?Math.round(relAll/rated*100):0;
+      showModal('<div class="text-center"><i data-lucide="check-circle-2" class="w-12 h-12 mx-auto '+(okN===insts.length?'text-emerald-500':'text-amber-500')+'"></i>'
+        +'<h3 class="font-bold text-lg mt-2 text-slate-800">ส่งคะแนนแล้ว '+okN+'/'+insts.length+' ชุด</h3>'
+        +'<p class="text-sm text-slate-600 mt-1">รวม '+rated+' ข้อ</p>'
+        +'<div class="mt-3 inline-block px-4 py-2 rounded-xl bg-violet-50 border border-violet-200 text-sm text-violet-800">คะแนนความสอดคล้องของท่าน <b>'+scvi+'%</b></div>'
+        +(okN<insts.length?'<p class="text-xs text-rose-500 mt-2">บางชุดส่งไม่สำเร็จ โปรดลองใหม่</p>':'')
+        +'<div class="mt-4"><button onclick="closeModal();backToHub()" class="px-5 py-2 rounded-xl bg-slate-800 text-white text-sm font-semibold">กลับหน้ารวม</button></div></div>');
+    });
   }
 
   // ดึงคะแนน/จำนวนข้อของผู้ทรงคนนี้ (reviewStatus) — ถ้า backend ยังไม่รองรับก็ยังวาดการ์ดจากรายการเครื่องมือได้
