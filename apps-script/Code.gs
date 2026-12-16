@@ -84,6 +84,16 @@ function doPost(e) {
 // SETUP — สร้างชีตทั้งหมดพร้อมหัวตาราง (idempotent เรียกซ้ำได้)
 // ============================================================
 
+/**
+ * กด Run ฟังก์ชันนี้ในตัว editor ได้เลย (ครั้งเดียว) เพื่อสร้างชีตทั้งหมด + ข้อมูลตัวอย่าง
+ * ไม่ต้องมี HTTP request จึงไม่ error — ดูผลได้ที่ "บันทึกการดำเนินการ"
+ */
+function runSetup() {
+  var result = setup(true);
+  Logger.log(JSON.stringify(result));
+  return result;
+}
+
 function setup(seedDemo) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var created = [];
