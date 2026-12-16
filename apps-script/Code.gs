@@ -22,7 +22,8 @@ var SHEETS = {
   ITEMS: 'Items',
   INTERPRETATIONS: 'Interpretations',
   REVIEWS: 'ExpertReviews',
-  RESPONSES: 'Responses'
+  RESPONSES: 'Responses',
+  RELIABILITY: 'ReliabilityPairs'
 };
 
 var HEADERS = {
@@ -30,11 +31,17 @@ var HEADERS = {
   Versions:    ['instrument_id', 'version', 'status', 'author', 'note', 'created_at'],
   Items:       ['instrument_id', 'version', 'section', 'item_no', 'text', 'domain', 'scale_type', 'options', 'required'],
   Interpretations: ['instrument_id', 'rule_no', 'scope', 'condition', 'result', 'note'],
-  ExpertReviews: ['instrument_id', 'version', 'expert_id', 'item_no', 'ioc_score', 'comment', 'timestamp'],
-  Responses:   ['instrument_id', 'version', 'respondent_id', 'group', 'phase', 'round', 'answers_json', 'mean_score', 'timestamp']
+  // cvi_rating = คะแนนความสอดคล้องมาตรา 4 ระดับจากผู้ทรงคุณวุฒิ (1-4) สำหรับคำนวณ I-CVI/S-CVI
+  ExpertReviews: ['instrument_id', 'version', 'expert_id', 'item_no', 'cvi_rating', 'comment', 'timestamp'],
+  Responses:   ['instrument_id', 'version', 'respondent_id', 'group', 'phase', 'round', 'answers_json', 'mean_score', 'timestamp'],
+  // คู่คะแนน try-out สำหรับหา Cohen's kappa (เช่น ชุด 5: ผู้ป่วยตอบเอง vs พยาบาลประเมิน)
+  ReliabilityPairs: ['instrument_id', 'version', 'case_id', 'item_no', 'rater_patient', 'rater_nurse', 'timestamp']
 };
 
-var IOC_PASS_THRESHOLD = 0.5; // เกณฑ์ IOC ผ่านรายข้อ (>= 0.5 ตาม Rovinelli & Hambleton)
+// ความตรงเชิงเนื้อหา (CVI) ตามบทที่ 3: ผู้ทรง 3 ท่าน มาตรา 4 ระดับ (3-4 = สอดคล้อง)
+var CVI_ITEM_PASS = 1.00;  // I-CVI ผ่านรายข้อ (ผู้ทรง 3 ท่านต้องเห็นสอดคล้องครบ) (Polit & Beck, 2006)
+var CVI_SCALE_PASS = 0.90; // S-CVI/Ave ผ่านทั้งฉบับ
+var KAPPA_PASS = 0.60;     // Cohen's kappa ผ่าน (Landis & Koch, 1977)
 
 // ============================================================
 // ENTRY POINTS
@@ -76,6 +83,7 @@ function doPost(e) {
       case 'publish':         return _json({ status: 'ok', data: freezeVersion(body.id, 'published', body.author, body.note) });
       case 'submitReview':    return _json({ status: 'ok', data: submitReview(body) });
       case 'submitResponse':  return _json({ status: 'ok', data: submitResponse(body) });
+      case 'submitKappaPair': return _json({ status: 'ok', data: submitKappaPair(body) });
       default:                return _json({ status: 'error', message: 'Unknown action: ' + action });
     }
   } catch (err) {
@@ -150,7 +158,7 @@ function getReviews(id, version) {
   var rows = readTable(SHEETS.REVIEWS).filter(function (r) {
     return r.instrument_id === id && (!version || String(r.version) === String(version));
   });
-  return { reviews: rows, ioc: computeIOC(rows) };
+  return { reviews: rows, cvi: computeCVI(rows) };
 }
 
 function getResponses(id, version) {
@@ -242,15 +250,30 @@ function freezeVersion(id, newStatus, author, note) {
   return { instrument_id: id, version: meta.current_version, status: newStatus };
 }
 
-/** บันทึกคำตอบผู้ทรง: body.reviews = [{item_no, ioc_score, comment}] */
+/** บันทึกคำตอบผู้ทรง: body.reviews = [{item_no, cvi_rating(1-4), comment}] */
 function submitReview(body) {
   var sheet = getSheet(SHEETS.REVIEWS);
   var now = new Date();
   var id = body.instrument_id, version = body.version, expert = body.expert_id || _genId('EXP');
   (body.reviews || []).forEach(function (r) {
-    sheet.appendRow([id, version, expert, r.item_no, r.ioc_score, r.comment || '', now]);
+    var rating = r.cvi_rating != null ? r.cvi_rating : r.ioc_score; // รองรับ key เดิม
+    sheet.appendRow([id, version, expert, r.item_no, rating, r.comment || '', now]);
   });
   return { instrument_id: id, version: version, expert_id: expert, count: (body.reviews || []).length };
+}
+
+/**
+ * บันทึกคู่คะแนน try-out เพื่อคำนวณ Cohen's kappa (เช่น ชุด 5)
+ * body = {instrument_id, version, case_id, pairs:[{item_no, patient, nurse}]}
+ */
+function submitKappaPair(body) {
+  var sheet = getSheet(SHEETS.RELIABILITY);
+  var now = new Date();
+  var id = body.instrument_id, version = body.version, caseId = body.case_id || _genId('C');
+  (body.pairs || []).forEach(function (p) {
+    sheet.appendRow([id, version, caseId, p.item_no, p.patient != null ? p.patient : '', p.nurse != null ? p.nurse : '', now]);
+  });
+  return { instrument_id: id, version: version, case_id: caseId, count: (body.pairs || []).length };
 }
 
 /** บันทึกคำตอบกลุ่มตัวอย่าง: body.answers = {item_no: value, ...} หรือ array */
@@ -286,13 +309,13 @@ function getAnalysis(id, version) {
   var v = version || meta.current_version;
   var category = meta.category || 'rating';
 
-  // IOC ใช้ได้กับทุกชนิดเครื่องมือ (ความตรงเชิงเนื้อหาจากผู้ทรง)
+  // ความตรงเชิงเนื้อหา (CVI) ใช้ได้กับทุกชนิดเครื่องมือ (ผู้ทรงคุณวุฒิ)
   var reviews = readTable(SHEETS.REVIEWS).filter(function (r) { return r.instrument_id === id && String(r.version) === String(v); });
-  var ioc = computeIOC(reviews);
+  var cvi = computeCVI(reviews);
 
   var responses = readTable(SHEETS.RESPONSES).filter(function (r) { return r.instrument_id === id && String(r.version) === String(v); });
 
-  var out = { instrument_id: id, version: v, category: category, ioc: ioc, response_n: responses.length };
+  var out = { instrument_id: id, version: v, category: category, cvi: cvi, response_n: responses.length };
 
   if (category === 'rating') {
     // แบบสอบถามมาตรวัด → mean/SD + Cronbach + แปลผลตามเกณฑ์
@@ -307,12 +330,17 @@ function getAnalysis(id, version) {
     out.overall_mean = allvals.length ? _round(mean(allvals), 3) : null;
     out.interpretation = out.overall_mean != null ? _interpretBand(id, out.overall_mean) : null;
   } else if (category === 'screening') {
-    // สรุปผลคัดกรองตามกฎ (นับจากฟิลด์ result ที่ผู้ตอบ/ระบบบันทึก)
+    // สรุปผลคัดกรอง + ความเชื่อมั่นระหว่างผู้ประเมิน (Cohen's kappa) จากคู่ try-out
     out.screening_summary = _countBy(responses, 'phase'); // ช่วงคัดกรอง
-    out.note = 'ผลคัดกรองรายคนดูได้จาก responses (answers_json มีผล มี/ไม่มี/ไม่ทราบ ต่อข้อ)';
+    var pairsRaw = readTable(SHEETS.RELIABILITY).filter(function (r) { return r.instrument_id === id && String(r.version) === String(v); });
+    out.kappa = cohenKappa(pairsRaw.map(function (r) {
+      return { a: _isPresent(r.rater_patient) ? 1 : 0, b: _isPresent(r.rater_nurse) ? 1 : 0 };
+    }));
+    out.kappa_threshold = KAPPA_PASS;
+    out.note = 'ผลคัดกรองรายคนดูได้จาก responses (answers_json มีผล มี/ไม่มี/ไม่ทราบ ต่อข้อ) · ความเชื่อมั่นใช้ร้อยละความสอดคล้องและ Cohen’s kappa จากคู่ try-out';
   } else {
     // record / registry / audit / qualitative → ยังไม่สรุปอัตโนมัติเต็มรูป
-    out.note = 'เครื่องมือชนิด ' + category + ': เก็บคำตอบไว้ครบ ใช้ IOC ตรวจความตรงเนื้อหาได้ การสรุปเชิงลึกทำเพิ่มในเฟสถัดไป';
+    out.note = 'เครื่องมือชนิด ' + category + ': เก็บคำตอบไว้ครบ ใช้ CVI ตรวจความตรงเนื้อหาได้ การสรุปเชิงลึกทำเพิ่มในเฟสถัดไป';
   }
   return out;
 }
@@ -333,24 +361,51 @@ function _countBy(rows, key) {
   return out;
 }
 
-/** IOC รายข้อ = ค่าเฉลี่ยคะแนน (+1/0/-1) ต่อข้อ, ผ่านถ้า >= threshold */
-function computeIOC(reviews) {
+/**
+ * ความตรงเชิงเนื้อหารายข้อ (I-CVI) และทั้งฉบับ (S-CVI/Ave)
+ * ผู้ทรงให้คะแนนมาตรา 4 ระดับ (3-4 = สอดคล้อง); I-CVI = สัดส่วนผู้ทรงที่ให้ 3-4
+ */
+function computeCVI(reviews) {
   var byItem = {};
   reviews.forEach(function (r) {
     var k = String(r.item_no);
     if (!byItem[k]) byItem[k] = [];
-    var s = Number(r.ioc_score);
+    var s = Number(r.cvi_rating);
     if (!isNaN(s)) byItem[k].push(s);
   });
   var items = Object.keys(byItem).map(function (k) {
     var arr = byItem[k];
-    var avg = arr.reduce(function (a, b) { return a + b; }, 0) / arr.length;
-    return { item_no: k, ioc: _round(avg, 3), n_experts: arr.length, pass: avg >= IOC_PASS_THRESHOLD };
+    var relevant = arr.filter(function (s) { return s >= 3; }).length;
+    var icvi = arr.length ? relevant / arr.length : null;
+    return { item_no: k, i_cvi: icvi == null ? null : _round(icvi, 3), n_experts: arr.length, n_relevant: relevant,
+             pass: icvi != null && icvi >= CVI_ITEM_PASS };
   }).sort(function (a, b) { return Number(a.item_no) - Number(b.item_no); });
 
   var passCount = items.filter(function (i) { return i.pass; }).length;
-  var overall = items.length ? _round(items.reduce(function (s, i) { return s + i.ioc; }, 0) / items.length, 3) : null;
-  return { items: items, overall: overall, pass_count: passCount, total_items: items.length };
+  var scvi = items.length ? _round(items.reduce(function (s, i) { return s + (i.i_cvi || 0); }, 0) / items.length, 3) : null;
+  return { items: items, s_cvi_ave: scvi, pass_count: passCount, total_items: items.length,
+           item_threshold: CVI_ITEM_PASS, scale_threshold: CVI_SCALE_PASS, scale_pass: scvi != null && scvi >= CVI_SCALE_PASS };
+}
+
+/** Cohen's kappa + ร้อยละความสอดคล้อง จากคู่คะแนนทวิภาค pairs=[{a,b}] (0/1) */
+function cohenKappa(pairs) {
+  var n = pairs.length;
+  if (!n) return null;
+  var a11 = 0, a10 = 0, a01 = 0, a00 = 0;
+  pairs.forEach(function (p) {
+    if (p.a && p.b) a11++; else if (p.a && !p.b) a10++; else if (!p.a && p.b) a01++; else a00++;
+  });
+  var po = (a11 + a00) / n;
+  var pYesA = (a11 + a10) / n, pYesB = (a11 + a01) / n;
+  var pe = pYesA * pYesB + (1 - pYesA) * (1 - pYesB);
+  var kappa = pe === 1 ? null : (po - pe) / (1 - pe);
+  return { n: n, agree_pct: _round(po * 100, 1), kappa: kappa == null ? null : _round(kappa, 3),
+           pass: kappa != null && kappa >= KAPPA_PASS };
+}
+
+function _isPresent(v) {
+  var s = String(v == null ? '' : v).trim();
+  return s === 'มี' || s === '1' || s === 'พบ' || s === 'true';
 }
 
 /** Cronbach's alpha จาก matrix [[ข้อ1,ข้อ2,...], ...] (แถว=ผู้ตอบ) */
