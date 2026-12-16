@@ -23,7 +23,8 @@ var SHEETS = {
   INTERPRETATIONS: 'Interpretations',
   REVIEWS: 'ExpertReviews',
   RESPONSES: 'Responses',
-  RELIABILITY: 'ReliabilityPairs'
+  RELIABILITY: 'ReliabilityPairs',
+  GLOSSARY: 'Glossary'
 };
 
 var HEADERS = {
@@ -35,7 +36,9 @@ var HEADERS = {
   ExpertReviews: ['instrument_id', 'version', 'expert_id', 'item_no', 'cvi_rating', 'comment', 'timestamp'],
   Responses:   ['instrument_id', 'version', 'respondent_id', 'group', 'phase', 'round', 'answers_json', 'mean_score', 'timestamp'],
   // คู่คะแนน try-out สำหรับหา Cohen's kappa (เช่น ชุด 5: ผู้ป่วยตอบเอง vs พยาบาลประเมิน)
-  ReliabilityPairs: ['instrument_id', 'version', 'case_id', 'item_no', 'rater_patient', 'rater_nurse', 'timestamp']
+  ReliabilityPairs: ['instrument_id', 'version', 'case_id', 'item_no', 'rater_patient', 'rater_nurse', 'timestamp'],
+  // อภิธานศัพท์/นิยามศัพท์เฉพาะของการวิจัย (บทที่ 1)
+  Glossary: ['term_no', 'term', 'definition']
 };
 
 // ความตรงเชิงเนื้อหา (CVI) ตามบทที่ 3: ผู้ทรง 3 ท่าน มาตรา 4 ระดับ (3-4 = สอดคล้อง)
@@ -59,6 +62,7 @@ function doGet(e) {
       case 'reviews':     return _json({ status: 'ok', data: getReviews(p.id, p.version) });
       case 'responses':   return _json({ status: 'ok', data: getResponses(p.id, p.version) });
       case 'analysis':    return _json({ status: 'ok', data: getAnalysis(p.id, p.version) });
+      case 'glossary':    return _json({ status: 'ok', data: readTable(SHEETS.GLOSSARY) });
       default:            return _json({ status: 'error', message: 'Unknown action: ' + action });
     }
   } catch (err) {
