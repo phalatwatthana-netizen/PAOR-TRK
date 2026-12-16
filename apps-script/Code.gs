@@ -64,6 +64,7 @@ function doGet(e) {
       case 'analysis':    return _json({ status: 'ok', data: getAnalysis(p.id, p.version) });
       case 'glossary':    return _json({ status: 'ok', data: readTable(SHEETS.GLOSSARY) });
       case 'status':      return _json({ status: 'ok', data: getStatus() });
+      case 'reviewStatus':return _json({ status: 'ok', data: getReviewStatus(p.expert_id) });
       default:            return _json({ status: 'error', message: 'Unknown action: ' + action });
     }
   } catch (err) {
@@ -261,11 +262,46 @@ function submitReview(body) {
   var sheet = getSheet(SHEETS.REVIEWS);
   var now = new Date();
   var id = body.instrument_id, version = body.version, expert = body.expert_id || _genId('EXP');
+  // ลบคะแนนเดิมของผู้ทรงคนนี้ในเครื่องมือ+ฉบับนี้ก่อน เพื่อให้ส่งซ้ำ (แก้ไขฉบับร่าง) ไม่ซ้อนทับ/นับซ้ำ
+  var values = sheet.getDataRange().getValues();
+  var head = values[0];
+  var iId = head.indexOf('instrument_id'), iVer = head.indexOf('version'), iExp = head.indexOf('expert_id');
+  for (var i = values.length - 1; i >= 1; i--) {
+    if (values[i][iId] === id && String(values[i][iVer]) === String(version) && String(values[i][iExp]) === String(expert)) {
+      sheet.deleteRow(i + 1);
+    }
+  }
   (body.reviews || []).forEach(function (r) {
     var rating = r.cvi_rating != null ? r.cvi_rating : r.ioc_score; // รองรับ key เดิม
     sheet.appendRow([id, version, expert, r.item_no, rating, r.comment || '', now]);
   });
   return { instrument_id: id, version: version, expert_id: expert, count: (body.reviews || []).length };
+}
+
+/**
+ * สถานะการตรวจของผู้ทรงรายคน: รายเครื่องมือว่าให้คะแนนแล้วกี่ข้อ/ทั้งหมดกี่ข้อ
+ * และคะแนนความสอดคล้องของผู้ทรงคนนั้น (สัดส่วนข้อที่ให้ 3-4)
+ */
+function getReviewStatus(expertId) {
+  var instruments = readTable(SHEETS.INSTRUMENTS);
+  var items = readTable(SHEETS.ITEMS);
+  var reviews = readTable(SHEETS.REVIEWS);
+  return instruments.map(function (m) {
+    var v = String(m.current_version);
+    var total = items.filter(function (it) {
+      return it.instrument_id === m.instrument_id && String(it.version) === v;
+    }).length;
+    var mine = reviews.filter(function (r) {
+      return r.instrument_id === m.instrument_id && String(r.version) === v && String(r.expert_id) === String(expertId);
+    });
+    var rel = mine.filter(function (r) { return Number(r.cvi_rating) >= 3; }).length;
+    return {
+      instrument_id: m.instrument_id, name: m.name, category: m.category, phase: m.phase,
+      version: m.current_version, status: m.status,
+      totalItems: total, ratedItems: mine.length, relevant: rel,
+      scviAve: mine.length ? _round(rel / mine.length, 3) : null
+    };
+  });
 }
 
 /**
