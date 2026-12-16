@@ -20,16 +20,18 @@ var SHEETS = {
   INSTRUMENTS: 'Instruments',
   VERSIONS: 'Versions',
   ITEMS: 'Items',
+  INTERPRETATIONS: 'Interpretations',
   REVIEWS: 'ExpertReviews',
   RESPONSES: 'Responses'
 };
 
 var HEADERS = {
-  Instruments: ['instrument_id', 'name', 'type', 'scale', 'phase', 'status', 'current_version', 'updated_at'],
+  Instruments: ['instrument_id', 'name', 'type', 'category', 'scale', 'phase', 'status', 'current_version', 'updated_at'],
   Versions:    ['instrument_id', 'version', 'status', 'author', 'note', 'created_at'],
-  Items:       ['instrument_id', 'version', 'item_no', 'text', 'construct', 'scale_type'],
+  Items:       ['instrument_id', 'version', 'section', 'item_no', 'text', 'domain', 'scale_type', 'options', 'required'],
+  Interpretations: ['instrument_id', 'rule_no', 'scope', 'condition', 'result', 'note'],
   ExpertReviews: ['instrument_id', 'version', 'expert_id', 'item_no', 'ioc_score', 'comment', 'timestamp'],
-  Responses:   ['instrument_id', 'version', 'respondent_id', 'group', 'phase', 'answers_json', 'mean_score', 'timestamp']
+  Responses:   ['instrument_id', 'version', 'respondent_id', 'group', 'phase', 'round', 'answers_json', 'mean_score', 'timestamp']
 };
 
 var IOC_PASS_THRESHOLD = 0.5; // เกณฑ์ IOC ผ่านรายข้อ (>= 0.5 ตาม Rovinelli & Hambleton)
@@ -112,7 +114,7 @@ function setup(seedDemo) {
 
   var seeded = false;
   if (seedDemo && getSheet(SHEETS.INSTRUMENTS).getLastRow() <= 1) {
-    _seedDemo();
+    seedAll(); // นิยามใน Seed.gs — เครื่องมือจริงครบ 10 ชุด
     seeded = true;
   }
   return { createdSheets: created, seeded: seeded };
@@ -138,8 +140,9 @@ function getInstrument(id, version) {
   }).sort(function (a, b) { return Number(a.item_no) - Number(b.item_no); });
 
   var versions = readTable(SHEETS.VERSIONS).filter(function (r) { return r.instrument_id === id; });
+  var interps = readTable(SHEETS.INTERPRETATIONS).filter(function (r) { return r.instrument_id === id; });
 
-  return { meta: meta, version: v, items: items, versions: versions };
+  return { meta: meta, version: v, items: items, versions: versions, interpretations: interps };
 }
 
 function getReviews(id, version) {
@@ -171,7 +174,7 @@ function saveInstrument(body) {
 
   if (existingIdx === -1) {
     // ใหม่ → เริ่มที่ version 1 (draft)
-    sheet.appendRow([id, body.name || '', body.type || '', body.scale || 'Likert5', body.phase || '', 'draft', 1, now]);
+    sheet.appendRow([id, body.name || '', body.type || '', body.category || 'rating', body.scale || 'Likert5', body.phase || '', 'draft', 1, now]);
     getSheet(SHEETS.VERSIONS).appendRow([id, 1, 'draft', body.author || '', body.note || 'สร้างเครื่องมือ', now]);
   } else {
     var rowNum = existingIdx + 2; // +1 header +1 index
@@ -180,6 +183,7 @@ function saveInstrument(body) {
       id,
       body.name != null ? body.name : cur.name,
       body.type != null ? body.type : cur.type,
+      body.category != null ? body.category : cur.category,
       body.scale != null ? body.scale : cur.scale,
       body.phase != null ? body.phase : cur.phase,
       cur.status,
@@ -212,7 +216,16 @@ function saveItems(body) {
   _deleteItems(id, version);
   var sheet = getSheet(SHEETS.ITEMS);
   (body.items || []).forEach(function (it, idx) {
-    sheet.appendRow([id, version, it.item_no || (idx + 1), it.text || '', it.construct || '', it.scale_type || meta.scale || 'Likert5']);
+    sheet.appendRow([
+      id, version,
+      it.section || '',
+      it.item_no || (idx + 1),
+      it.text || '',
+      it.domain || it.construct || '',
+      it.scale_type || meta.scale || 'likert5',
+      it.options || '',
+      it.required === false ? false : true
+    ]);
   });
   _updateInstrument(id, { updated_at: new Date() });
   return { instrument_id: id, version: version, itemCount: (body.items || []).length };
@@ -254,6 +267,7 @@ function submitResponse(body) {
     body.respondent_id || _genId('R'),
     body.group || '',
     body.phase || '',
+    body.round || '',
     JSON.stringify(answers),
     mean,
     now
@@ -269,25 +283,53 @@ function getAnalysis(id, version) {
   if (!id) throw new Error('missing id');
   var meta = _instrumentMeta(id);
   var v = version || meta.current_version;
+  var category = meta.category || 'rating';
 
+  // IOC ใช้ได้กับทุกชนิดเครื่องมือ (ความตรงเชิงเนื้อหาจากผู้ทรง)
   var reviews = readTable(SHEETS.REVIEWS).filter(function (r) { return r.instrument_id === id && String(r.version) === String(v); });
   var ioc = computeIOC(reviews);
 
   var responses = readTable(SHEETS.RESPONSES).filter(function (r) { return r.instrument_id === id && String(r.version) === String(v); });
-  var matrix = responses.map(function (r) {
-    var a;
-    try { a = JSON.parse(r.answers_json); } catch (e) { a = {}; }
-    return Array.isArray(a) ? a.map(Number) : Object.keys(a).map(function (k) { return Number(a[k]); });
-  }).filter(function (row) { return row.length > 0; });
 
-  return {
-    instrument_id: id,
-    version: v,
-    ioc: ioc,
-    response_n: responses.length,
-    cronbach_alpha: matrix.length > 1 ? cronbachAlpha(matrix) : null,
-    item_stats: itemStats(matrix)
-  };
+  var out = { instrument_id: id, version: v, category: category, ioc: ioc, response_n: responses.length };
+
+  if (category === 'rating') {
+    // แบบสอบถามมาตรวัด → mean/SD + Cronbach + แปลผลตามเกณฑ์
+    var matrix = responses.map(function (r) {
+      var a; try { a = JSON.parse(r.answers_json); } catch (e) { a = {}; }
+      var arr = Array.isArray(a) ? a : Object.keys(a).map(function (k) { return a[k]; });
+      return arr.map(Number).filter(function (n) { return !isNaN(n); });
+    }).filter(function (row) { return row.length > 0; });
+    out.cronbach_alpha = matrix.length > 1 ? cronbachAlpha(matrix) : null;
+    out.item_stats = itemStats(matrix);
+    var allvals = matrix.reduce(function (acc, r) { return acc.concat(r); }, []);
+    out.overall_mean = allvals.length ? _round(mean(allvals), 3) : null;
+    out.interpretation = out.overall_mean != null ? _interpretBand(id, out.overall_mean) : null;
+  } else if (category === 'screening') {
+    // สรุปผลคัดกรองตามกฎ (นับจากฟิลด์ result ที่ผู้ตอบ/ระบบบันทึก)
+    out.screening_summary = _countBy(responses, 'phase'); // ช่วงคัดกรอง
+    out.note = 'ผลคัดกรองรายคนดูได้จาก responses (answers_json มีผล มี/ไม่มี/ไม่ทราบ ต่อข้อ)';
+  } else {
+    // record / registry / audit / qualitative → ยังไม่สรุปอัตโนมัติเต็มรูป
+    out.note = 'เครื่องมือชนิด ' + category + ': เก็บคำตอบไว้ครบ ใช้ IOC ตรวจความตรงเนื้อหาได้ การสรุปเชิงลึกทำเพิ่มในเฟสถัดไป';
+  }
+  return out;
+}
+
+/** แปลผลค่าเฉลี่ยตามเกณฑ์ใน Interpretations (scope=band) */
+function _interpretBand(id, value) {
+  var bands = readTable(SHEETS.INTERPRETATIONS).filter(function (r) { return r.instrument_id === id && r.scope === 'band'; });
+  for (var i = 0; i < bands.length; i++) {
+    var m = String(bands[i].condition).match(/([\d.]+)\s*-\s*([\d.]+)/);
+    if (m && value >= Number(m[1]) && value <= Number(m[2])) return bands[i].result;
+  }
+  return null;
+}
+
+function _countBy(rows, key) {
+  var out = {};
+  rows.forEach(function (r) { var k = r[key] || '(ว่าง)'; out[k] = (out[k] || 0) + 1; });
+  return out;
 }
 
 /** IOC รายข้อ = ค่าเฉลี่ยคะแนน (+1/0/-1) ต่อข้อ, ผ่านถ้า >= threshold */
@@ -432,21 +474,4 @@ function _json(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
 
-// ============================================================
-// DEMO SEED (ตัวอย่างเครื่องมือ 1 ชุด) — เรียกผ่าน setup({seedDemo:true})
-// ============================================================
-
-function _seedDemo() {
-  var id = 'INS-DEMO01';
-  getSheet(SHEETS.INSTRUMENTS).appendRow([id, 'แบบสอบถามพฤติกรรมสุขภาพ (เดโม)', 'แบบสอบถาม', 'Likert5', 'R1', 'draft', 1, new Date()]);
-  getSheet(SHEETS.VERSIONS).appendRow([id, 1, 'draft', 'system', 'ตัวอย่างเริ่มต้น', new Date()]);
-  var items = [
-    ['ด้านความรู้', 'ฉันเข้าใจวิธีดูแลระดับน้ำตาลในเลือด'],
-    ['ด้านความรู้', 'ฉันทราบอาหารที่ควรหลีกเลี่ยง'],
-    ['ด้านทัศนคติ', 'ฉันเชื่อว่าการออกกำลังกายช่วยควบคุมโรคได้'],
-    ['ด้านพฤติกรรม', 'ฉันออกกำลังกายอย่างน้อยสัปดาห์ละ 3 ครั้ง'],
-    ['ด้านพฤติกรรม', 'ฉันตรวจระดับน้ำตาลตามนัดสม่ำเสมอ']
-  ];
-  var sheet = getSheet(SHEETS.ITEMS);
-  items.forEach(function (it, i) { sheet.appendRow([id, 1, i + 1, it[1], it[0], 'Likert5']); });
-}
+// เครื่องมือจริงครบ 10 ชุด: ดู seedAll() ใน Seed.gs
