@@ -175,6 +175,7 @@
           </div>
         </section>
 
+        <section id="tab-edit" class="tab-section hidden space-y-4 fade-in"></section>
         <section id="tab-ioc" class="tab-section hidden space-y-4 fade-in"></section>
         <section id="tab-tryout" class="tab-section hidden space-y-4 fade-in"></section>
         <section id="tab-deploy" class="tab-section hidden space-y-4 fade-in"></section>
@@ -231,6 +232,7 @@
   var STATUS = { draft:['ตั้งต้น (ร่าง)','bg-amber-100 text-amber-800'], review:['ส่งผู้ทรง','bg-violet-100 text-violet-800'], published:['ใช้จริง','bg-emerald-100 text-emerald-800'] };
   var NAV = [
     ['dashboard','ภาพรวมโครงการ PAOR','layout-dashboard','ติดตามเครื่องมือวิจัย การเก็บข้อมูล และผลวิเคราะห์'],
+    ['edit','แก้ไขเครื่องมือ (ผู้วิจัย)','edit-3','แก้ไขทุกส่วนแบบไดนามิก บันทึกลงชีตทันที'],
     ['ioc','ประเมินความตรง (CVI) & ปรับเครื่องมือ','clipboard-check','ผู้ทรงคุณวุฒิให้คะแนนความสอดคล้อง (I-CVI/S-CVI)'],
     ['tryout','เก็บข้อมูล (Try-out/ใช้จริง)','flask-conical','บันทึกคำตอบผู้ทรง/กลุ่มตัวอย่าง'],
     ['deploy','ลิงก์แยกกลุ่ม & QR','share-2','สร้างลิงก์เก็บข้อมูลแยกบทบาท-กลุ่ม'],
@@ -260,6 +262,7 @@
     Array.prototype.forEach.call(document.querySelectorAll('.nav-btn'),function(b){ b.classList.toggle('active', b.getAttribute('data-tab')===tab); });
     var meta=NAV.filter(function(n){return n[0]===tab;})[0];
     if(meta){ document.getElementById('page-title').textContent=meta[1]; document.getElementById('page-subtitle').textContent=meta[3]; }
+    if(tab==='edit') renderEditor();
     if(tab==='ioc'){ if(EXPERT_ID && EXPERT_HUB) renderExpertHub(); else renderWork('ioc','expert'); }
     if(tab==='tryout') renderWork('tryout','respondent');
     if(tab==='deploy') renderDeploy();
@@ -806,6 +809,122 @@
       if(!GLOSSARY.length){ b.innerHTML='<p class="text-sm text-slate-400">ยังไม่มีข้อมูลนิยามศัพท์ — ไปที่ "เชื่อมต่อ Google Sheets" แล้วกดรัน setup หรือ "เติมส่วนนำให้ชีตเดิม"</p>'; return; }
       b.innerHTML='<div class="space-y-3 academic">'+GLOSSARY.map(function(g){ return '<div class="border-l-4 border-sky-300 pl-3"><p class="font-semibold text-slate-800">'+esc(g.term_no)+'. '+esc(g.term)+'</p><p class="text-sm text-slate-600 mt-0.5">'+esc(g.definition)+'</p></div>'; }).join('')+'</div>';
     }).catch(function(e){ var b=document.getElementById('gloss-body'); if(b) b.innerHTML='<p class="text-sm text-rose-500">โหลดไม่สำเร็จ: '+esc(e.message)+'</p>'; });
+  }
+
+  // ================= ตัวแก้ไขเครื่องมือแบบไดนามิก (ผู้วิจัย) =================
+  var ED={id:'',meta:null,items:[],front:{},gloss:[]};
+  var SCALE_TYPES=[['likert5','มาตร 5 ระดับ (Likert)'],['checkbox3','มี/ไม่มี/ไม่ทราบ'],['present4','พบ 4 ระดับ'],['choice','ตัวเลือก (คั่นด้วย |)'],['audit','ตรวจคุณภาพข้อมูล'],['number','ตัวเลข'],['date','วันที่'],['text','ข้อความยาว']];
+  var FRONT_FIELDS=[['objective','วัตถุประสงค์ของเครื่องมือ'],['definition','นิยามศัพท์ที่เกี่ยวข้อง'],['measure','การวัด/มาตรวัด'],['maps','การแมปวัตถุประสงค์การวิจัย'],['instruction','คำชี้แจงการตอบ (กลุ่มตัวอย่าง)'],['rights','การพิทักษ์สิทธิ์']];
+
+  function renderEditor(){
+    var host=document.getElementById('tab-edit');
+    if(!INSTRUMENTS.length){ host.innerHTML=picker('edit')+'<p class="text-sm text-slate-400 mt-3">ยังไม่มีเครื่องมือ — รัน setup ก่อน</p>'; return; }
+    if(!WORK_SEL) WORK_SEL=INSTRUMENTS[0].instrument_id;
+    host.innerHTML=picker('edit')+'<div id="edit-panel" class="mt-1"><p class="text-sm text-slate-400">กำลังโหลด...</p></div>';
+    apiGet({action:'instrument',id:WORK_SEL}).then(function(res){
+      if(res.status!=='ok') throw new Error(res.message);
+      DETAIL[WORK_SEL]=res.data;
+      ED.id=WORK_SEL; ED.meta=res.data.meta; ED.front=frontOf(res.data);
+      ED.items=(res.data.items||[]).map(function(it){ return {section:it.section||'',item_no:it.item_no,text:it.text||'',domain:it.domain||'',scale_type:it.scale_type||'likert5',options:it.options||''}; });
+      edRender();
+      apiGet({action:'glossary'}).then(function(g){ ED.gloss=(g.status==='ok'&&g.data||[]).map(function(x){return {term:x.term||'',definition:x.definition||''};}); edRenderGloss(); icons(); }).catch(function(){});
+      icons();
+    }).catch(function(e){ var p=document.getElementById('edit-panel'); if(p) p.innerHTML='<p class="text-sm text-rose-500">โหลดไม่สำเร็จ: '+esc(e.message)+'</p>'; });
+  }
+
+  function edRender(){
+    var m=ED.meta, p=document.getElementById('edit-panel'); if(!p) return;
+    var sb=STATUS[m.status]||['—',''];
+    var catOpts=Object.keys(CAT_LABEL).map(function(k){ return '<option value="'+k+'"'+(k===m.category?' selected':'')+'>'+CAT_LABEL[k]+'</option>'; }).join('');
+    var html='<div class="glass-card rounded-2xl border border-sky-100 p-4 mb-3"><div class="flex items-center justify-between flex-wrap gap-2 mb-3"><h3 class="font-bold text-slate-800">ข้อมูลเครื่องมือ & ส่วนนำ</h3><span class="text-[11px] px-2 py-0.5 rounded-full '+sb[1]+'">'+sb[0]+' v'+esc(m.current_version)+'</span></div>'
+      +'<div class="grid sm:grid-cols-2 gap-3 mb-3">'
+      +'<label class="text-sm"><span class="text-xs text-slate-500">ชื่อเครื่องมือ</span><input id="ed-name" value="'+esc(m.name)+'" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 text-sm"></label>'
+      +'<label class="text-sm"><span class="text-xs text-slate-500">ประเภท</span><select id="ed-cat" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 text-sm">'+catOpts+'</select></label>'
+      +'<label class="text-sm sm:col-span-2"><span class="text-xs text-slate-500">ระยะ (phase)</span><input id="ed-phase" value="'+esc(m.phase||'')+'" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 text-sm"></label>'
+      +'</div>'
+      +FRONT_FIELDS.map(function(f){ return '<label class="block text-sm mb-2"><span class="text-xs text-slate-500">'+f[1]+'</span><textarea id="ed-'+f[0]+'" rows="2" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 text-sm academic">'+esc(ED.front[f[0]]||'')+'</textarea></label>'; }).join('')
+      +'<button onclick="edSaveFront()" class="mt-1 px-4 py-2 rounded-xl bg-sky-600 text-white text-sm font-semibold hover:bg-sky-700"><i data-lucide="save" class="w-4 h-4 inline"></i> บันทึกข้อมูล + ส่วนนำลงชีต</button></div>'
+      // ----- ข้อคำถาม -----
+      +'<div class="glass-card rounded-2xl border border-sky-100 p-4 mb-3"><div class="flex items-center justify-between flex-wrap gap-2 mb-2"><h3 class="font-bold text-slate-800">ข้อคำถาม</h3>'
+      +'<span class="text-xs text-slate-500">แก้ไขได้ทุกข้อ · บันทึกแล้วหากเครื่องมือถูก freeze ระบบจะสร้างเวอร์ชันใหม่ให้อัตโนมัติ</span></div>'
+      +'<div id="ed-items"></div>'
+      +'<div class="flex gap-2 flex-wrap mt-2"><button onclick="edAddItem()" class="px-3 py-2 rounded-xl bg-slate-100 text-slate-700 text-sm font-semibold"><i data-lucide="plus" class="w-4 h-4 inline"></i> เพิ่มข้อ</button>'
+      +'<button onclick="edSaveItems()" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700"><i data-lucide="save" class="w-4 h-4 inline"></i> บันทึกข้อคำถามลงชีต</button></div></div>'
+      // ----- Glossary -----
+      +'<div class="glass-card rounded-2xl border border-sky-100 p-4"><div class="flex items-center justify-between flex-wrap gap-2 mb-2"><h3 class="font-bold text-slate-800">นิยามศัพท์เฉพาะ (Glossary — ใช้ร่วมทั้งโครงการ)</h3></div>'
+      +'<div id="ed-gloss"><p class="text-xs text-slate-400">กำลังโหลด...</p></div>'
+      +'<div class="flex gap-2 flex-wrap mt-2"><button onclick="edAddGloss()" class="px-3 py-2 rounded-xl bg-slate-100 text-slate-700 text-sm font-semibold"><i data-lucide="plus" class="w-4 h-4 inline"></i> เพิ่มคำ</button>'
+      +'<button onclick="edSaveGloss()" class="px-4 py-2 rounded-xl bg-violet-600 text-white text-sm font-semibold hover:bg-violet-700"><i data-lucide="save" class="w-4 h-4 inline"></i> บันทึก Glossary ลงชีต</button></div></div>';
+    p.innerHTML=html;
+    edRenderItems();
+    edRenderGloss();
+    icons();
+  }
+
+  function edRenderItems(){
+    var el=document.getElementById('ed-items'); if(!el) return;
+    if(!ED.items.length){ el.innerHTML='<p class="text-sm text-slate-400 py-2">ยังไม่มีข้อ — กด “เพิ่มข้อ”</p>'; return; }
+    el.innerHTML=ED.items.map(function(it,i){
+      var sc=SCALE_TYPES.map(function(s){return '<option value="'+s[0]+'"'+(s[0]===it.scale_type?' selected':'')+'>'+s[1]+'</option>';}).join('');
+      return '<div class="border border-slate-200 rounded-xl p-3 mb-2 bg-white/60">'
+        +'<div class="flex gap-2 flex-wrap items-center mb-2"><span class="w-7 h-7 rounded-lg bg-sky-100 text-sky-700 text-xs font-bold flex items-center justify-center shrink-0">'+(i+1)+'</span>'
+        +'<input value="'+esc(it.section)+'" data-ei="'+i+'" data-f="section" placeholder="ตอน/Section" class="px-2 py-1.5 rounded-lg border border-slate-200 text-sm w-36">'
+        +'<input value="'+esc(it.item_no)+'" data-ei="'+i+'" data-f="item_no" placeholder="ข้อที่" class="px-2 py-1.5 rounded-lg border border-slate-200 text-sm w-20">'
+        +'<select data-ei="'+i+'" data-f="scale_type" class="px-2 py-1.5 rounded-lg border border-slate-200 text-sm">'+sc+'</select>'
+        +'<span class="flex-1"></span>'
+        +'<button onclick="edMove('+i+',-1)" class="p-1.5 rounded-lg hover:bg-slate-100" title="ขึ้น"><i data-lucide="chevron-up" class="w-4 h-4"></i></button>'
+        +'<button onclick="edMove('+i+',1)" class="p-1.5 rounded-lg hover:bg-slate-100" title="ลง"><i data-lucide="chevron-down" class="w-4 h-4"></i></button>'
+        +'<button onclick="edDelItem('+i+')" class="p-1.5 rounded-lg hover:bg-rose-50 text-rose-500" title="ลบ"><i data-lucide="trash-2" class="w-4 h-4"></i></button></div>'
+        +'<textarea data-ei="'+i+'" data-f="text" rows="2" placeholder="ข้อความคำถาม" class="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-sm academic">'+esc(it.text)+'</textarea>'
+        +'<div class="flex gap-2 flex-wrap mt-2"><input value="'+esc(it.domain)+'" data-ei="'+i+'" data-f="domain" placeholder="ด้าน/Domain (ถ้ามี)" class="px-2 py-1.5 rounded-lg border border-slate-200 text-sm flex-1 min-w-[120px]">'
+        +'<input value="'+esc(it.options)+'" data-ei="'+i+'" data-f="options" placeholder="ตัวเลือก คั่นด้วย | (ถ้ามี)" class="px-2 py-1.5 rounded-lg border border-slate-200 text-sm flex-1 min-w-[120px]"></div></div>';
+    }).join('');
+    icons();
+  }
+  function edSyncItems(){
+    ED.items.forEach(function(it,i){ ['section','item_no','text','domain','scale_type','options'].forEach(function(f){ var el=document.querySelector('[data-ei="'+i+'"][data-f="'+f+'"]'); if(el) it[f]=el.value; }); });
+  }
+  function edAddItem(){ edSyncItems(); var lastSec=ED.items.length?ED.items[ED.items.length-1].section:''; ED.items.push({section:lastSec,item_no:ED.items.length+1,text:'',domain:'',scale_type:'likert5',options:''}); edRenderItems(); }
+  function edDelItem(i){ edSyncItems(); ED.items.splice(i,1); edRenderItems(); }
+  function edMove(i,dir){ edSyncItems(); var j=i+dir; if(j<0||j>=ED.items.length) return; var t=ED.items[i]; ED.items[i]=ED.items[j]; ED.items[j]=t; edRenderItems(); }
+
+  function edSaveItems(){
+    edSyncItems();
+    if(!ED.items.length){ toast('ยังไม่มีข้อให้บันทึก',false); return; }
+    toast('กำลังบันทึกข้อคำถาม...',true);
+    apiPost({action:'saveItems',instrument_id:ED.id,items:ED.items,note:'แก้ไขผ่านเว็บ'})
+    .then(function(res){ if(res.status!=='ok') throw new Error(res.message||''); delete DETAIL[ED.id]; toast('บันทึกข้อคำถามแล้ว ✓ ('+res.data.itemCount+' ข้อ, v'+res.data.version+')',true); loadInstruments().then(function(){ renderEditor(); }); })
+    .catch(function(e){ toast('บันทึกไม่สำเร็จ: '+e.message,false); });
+  }
+  function edSaveFront(){
+    var meta={name:(document.getElementById('ed-name')||{}).value||'',category:(document.getElementById('ed-cat')||{}).value||'',phase:(document.getElementById('ed-phase')||{}).value||''};
+    var front={}; FRONT_FIELDS.forEach(function(f){ var el=document.getElementById('ed-'+f[0]); if(el) front[f[0]]=el.value; });
+    toast('กำลังบันทึกข้อมูล + ส่วนนำ...',true);
+    apiPost({action:'saveFront',instrument_id:ED.id,meta:meta,front:front})
+    .then(function(res){ if(res.status!=='ok') throw new Error(res.message||''); delete DETAIL[ED.id]; toast('บันทึกข้อมูล + ส่วนนำแล้ว ✓',true); loadInstruments(); })
+    .catch(function(e){ toast('บันทึกไม่สำเร็จ: '+e.message,false); });
+  }
+
+  function edRenderGloss(){
+    var el=document.getElementById('ed-gloss'); if(!el) return;
+    if(!ED.gloss.length){ el.innerHTML='<p class="text-sm text-slate-400 py-1">ยังไม่มีคำ — กด “เพิ่มคำ”</p>'; return; }
+    el.innerHTML=ED.gloss.map(function(g,i){
+      return '<div class="flex gap-2 items-start mb-2"><span class="w-6 h-7 text-xs text-slate-400 flex items-center justify-center shrink-0">'+(i+1)+'</span>'
+        +'<input value="'+esc(g.term)+'" data-gi="'+i+'" data-gf="term" placeholder="คำศัพท์" class="px-2 py-1.5 rounded-lg border border-slate-200 text-sm w-48">'
+        +'<textarea data-gi="'+i+'" data-gf="definition" rows="2" placeholder="นิยาม" class="flex-1 px-2 py-1.5 rounded-lg border border-slate-200 text-sm academic">'+esc(g.definition)+'</textarea>'
+        +'<button onclick="edDelGloss('+i+')" class="p-1.5 rounded-lg hover:bg-rose-50 text-rose-500"><i data-lucide="trash-2" class="w-4 h-4"></i></button></div>';
+    }).join('');
+    icons();
+  }
+  function edSyncGloss(){ ED.gloss.forEach(function(g,i){ ['term','definition'].forEach(function(f){ var el=document.querySelector('[data-gi="'+i+'"][data-gf="'+f+'"]'); if(el) g[f]=el.value; }); }); }
+  function edAddGloss(){ edSyncGloss(); ED.gloss.push({term:'',definition:''}); edRenderGloss(); }
+  function edDelGloss(i){ edSyncGloss(); ED.gloss.splice(i,1); edRenderGloss(); }
+  function edSaveGloss(){
+    edSyncGloss();
+    toast('กำลังบันทึก Glossary...',true);
+    apiPost({action:'saveGlossary',rows:ED.gloss})
+    .then(function(res){ if(res.status!=='ok') throw new Error(res.message||''); GLOSSARY=[]; toast('บันทึก Glossary แล้ว ✓ ('+res.data.count+' คำ)',true); })
+    .catch(function(e){ toast('บันทึกไม่สำเร็จ: '+e.message,false); });
   }
 
   function renderDeploy(){
