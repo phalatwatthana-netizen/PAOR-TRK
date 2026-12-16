@@ -383,18 +383,42 @@
   function closeModal(){ document.getElementById('modal').classList.add('hidden'); }
 
   function renderExpertHub(){
+    EXPERT_HUB=true;
     var host=document.getElementById('tab-ioc');
-    host.innerHTML='<div class="glass-card rounded-2xl border border-violet-100 p-4 mb-3 flex items-center justify-between gap-3 flex-wrap">'
-      +'<div><p class="text-xs text-slate-500">ลิงก์สำหรับผู้ทรงคุณวุฒิ</p><p class="font-bold text-slate-800"><i data-lucide="user-check" class="w-4 h-4 inline"></i> '+esc(EXPERT_ID)+'</p></div>'
-      +'<button onclick="loadReviewStatus()" class="px-3 py-2 rounded-xl bg-slate-100 text-slate-700 text-sm font-semibold">รีเฟรช</button></div>'
-      // ----- เลือกวิธีตรวจ -----
-      +'<div class="grid sm:grid-cols-2 gap-3 mb-3">'
-      +'<button onclick="reviewAllOnePage()" class="text-left glass-card rounded-2xl border-2 border-violet-200 p-4 hover:shadow-glow hover:border-violet-400 transition"><div class="flex items-center gap-2 mb-1"><i data-lucide="list-checks" class="w-5 h-5 text-violet-600"></i><span class="font-bold text-slate-800">ตรวจทุกชุด (หน้าเดียว)</span></div><p class="text-xs text-slate-500">แสดงทุกเครื่องมือต่อกันยาวในหน้าเดียว ให้คะแนนครบแล้วกด “ส่งทั้งหมด” ครั้งเดียว</p></button>'
-      +'<button onclick="document.getElementById(\'hub-cards\').scrollIntoView({behavior:\'smooth\'})" class="text-left glass-card rounded-2xl border-2 border-sky-200 p-4 hover:shadow-glow hover:border-sky-400 transition"><div class="flex items-center gap-2 mb-1"><i data-lucide="layout-grid" class="w-5 h-5 text-sky-600"></i><span class="font-bold text-slate-800">ตรวจทีละชุด</span></div><p class="text-xs text-slate-500">เลือกเครื่องมือจากการ์ดด้านล่าง ตรวจและส่งทีละชุดแยกกัน</p></button>'
-      +'</div>'
-      +'<div id="hub-cards" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3"><p class="text-sm text-slate-400">กำลังโหลด...</p></div>';
+    host.innerHTML='<div class="mb-5 rounded-3xl p-6 text-white shadow-glow relative overflow-hidden" style="background:linear-gradient(135deg,#6d28d9 0%,#0369a1 55%,#06b6d4 100%)">'
+      +'<div class="absolute -right-8 -top-8 w-40 h-40 rounded-full bg-white/10"></div><div class="absolute -right-2 bottom-0 w-24 h-24 rounded-full bg-white/10"></div>'
+      +'<p class="text-xs text-white/70">แบบประเมินความตรงเชิงเนื้อหา (CVI) — ผู้ทรงคุณวุฒิ</p>'
+      +'<h2 class="text-2xl font-bold mt-1 flex items-center gap-2"><i data-lucide="user-check" class="w-6 h-6"></i> '+esc(EXPERT_ID)+'</h2>'
+      +'<p class="text-sm text-white/80 mt-1">เลือกวิธีตรวจด้านล่าง — ให้คะแนนความสอดคล้องรายข้อ มาตรา 4 ระดับ</p></div>'
+      // ----- เลือกวิธีตรวจ: 2 การ์ดพรีเมียม -----
+      +'<div class="grid sm:grid-cols-2 gap-4">'
+      +premiumChoiceCard('reviewAllOnePage()','list-checks','ตรวจทุกชุด','รวมทุกเครื่องมือในหน้าเดียว ให้คะแนนครบแล้วส่งครั้งเดียว','linear-gradient(135deg,#7c3aed 0%,#6d28d9 100%)','ส่งทีเดียว')
+      +premiumChoiceCard('renderPerSetList()','layout-grid','ตรวจทีละชุด','เลือกเครื่องมือเป็นการ์ด ตรวจและส่งแยกทีละชุด','linear-gradient(135deg,#0284c7 0%,#0369a1 100%)','เลือกการ์ด')
+      +'</div>';
     icons();
-    // ถ้ายังไม่มีรายการเครื่องมือ (เปิดจากลิงก์ตรง) ให้โหลดก่อน แล้วค่อยวาดการ์ด
+    if(!INSTRUMENTS.length) loadInstruments().then(loadReviewStatus);
+    else loadReviewStatus(); // เตรียมสถานะไว้ล่วงหน้า (ไม่วาดการ์ดในหน้านี้)
+  }
+
+  function premiumChoiceCard(onclick,icon,title,desc,grad,badge){
+    return '<button onclick="'+onclick+'" class="group text-left rounded-3xl p-5 text-white shadow-glow relative overflow-hidden hover:-translate-y-0.5 transition-transform" style="background:'+grad+'">'
+      +'<div class="absolute -right-6 -top-6 w-28 h-28 rounded-full bg-white/10 group-hover:scale-110 transition-transform"></div>'
+      +'<div class="flex items-center justify-between relative"><div class="w-12 h-12 rounded-2xl bg-white/20 flex items-center justify-center border border-white/30"><i data-lucide="'+icon+'" class="w-6 h-6"></i></div>'
+      +'<span class="text-[11px] px-2.5 py-1 rounded-full bg-white/20 border border-white/25">'+badge+'</span></div>'
+      +'<h3 class="font-bold text-lg mt-3 relative">'+title+'</h3>'
+      +'<p class="text-sm text-white/80 mt-1 relative">'+desc+'</p>'
+      +'<div class="mt-3 text-sm font-semibold inline-flex items-center gap-1 relative">เริ่ม <i data-lucide="arrow-right" class="w-4 h-4 group-hover:translate-x-1 transition-transform"></i></div></button>';
+  }
+
+  // หน้า "ตรวจทีละชุด": แสดงการ์ดเครื่องมือทั้งหมด (10 ชุด)
+  function renderPerSetList(){
+    EXPERT_HUB=true;
+    var host=document.getElementById('tab-ioc');
+    host.innerHTML='<div class="flex items-center justify-between gap-3 flex-wrap mb-4">'
+      +'<button onclick="renderExpertHub()" class="px-3 py-2 rounded-xl bg-violet-100 text-violet-800 text-sm font-semibold hover:bg-violet-200"><i data-lucide="arrow-left" class="w-4 h-4 inline"></i> เลือกวิธีตรวจ</button>'
+      +'<button onclick="loadReviewStatus()" class="px-3 py-2 rounded-xl bg-slate-100 text-slate-700 text-sm font-semibold"><i data-lucide="refresh-cw" class="w-4 h-4 inline"></i> รีเฟรช</button></div>'
+      +'<div id="hub-cards" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4"><p class="text-sm text-slate-400">กำลังโหลด...</p></div>';
+    icons();
     if(!INSTRUMENTS.length) loadInstruments().then(loadReviewStatus);
     else loadReviewStatus();
   }
@@ -515,18 +539,25 @@
     var el=document.getElementById('hub-cards'); if(!el) return;
     if(!INSTRUMENTS.length){ el.innerHTML='<p class="text-sm text-slate-400">ยังไม่มีเครื่องมือให้ตรวจ — กรุณาติดต่อผู้วิจัย</p>'; return; }
     var done=0; INSTRUMENTS.forEach(function(it){ if(cardStatusOf(it).key==='done') done++; });
-    el.innerHTML='<div class="sm:col-span-2 lg:col-span-3 text-xs text-slate-500 -mb-1">ความคืบหน้า: ตรวจครบแล้ว '+done+' / '+INSTRUMENTS.length+' เครื่องมือ</div>'
-      +INSTRUMENTS.map(function(it){
+    var pct=INSTRUMENTS.length?Math.round(done/INSTRUMENTS.length*100):0;
+    el.innerHTML='<div class="sm:col-span-2 lg:col-span-3 glass-card rounded-2xl border border-slate-100 p-3 flex items-center gap-3 shadow-soft"><div class="flex-1"><div class="flex items-center justify-between text-xs text-slate-500 mb-1"><span>ความคืบหน้าการตรวจของท่าน</span><span class="font-semibold text-slate-700">'+done+' / '+INSTRUMENTS.length+' ชุด</span></div><div class="h-2 rounded-full bg-slate-100 overflow-hidden"><div class="h-full rounded-full" style="width:'+pct+'%;background:linear-gradient(90deg,#7c3aed,#06b6d4)"></div></div></div></div>'
+      +INSTRUMENTS.map(function(it,i){
       var st=cardStatusOf(it), s=STATUS_MAP[it.instrument_id]||{};
-      var score=(s.scviAve!=null)?('คะแนนของท่าน (สอดคล้อง) '+Math.round(s.scviAve*100)+'%'):'';
+      var score=(s.scviAve!=null)?(Math.round(s.scviAve*100)+'%'):'';
       var nitems=(s.totalItems!=null)?(s.totalItems+' ข้อ'):'';
-      return '<button onclick="openExpertInstrument(\''+it.instrument_id+'\')" class="text-left glass-card rounded-2xl border border-slate-100 overflow-hidden hover:shadow-glow transition">'
+      var cat=CAT_LABEL[it.category]||esc(it.category);
+      return '<button onclick="openExpertInstrument(\''+it.instrument_id+'\')" class="group text-left glass-card rounded-2xl border border-slate-100 overflow-hidden hover:shadow-glow hover:-translate-y-0.5 transition-all">'
         +'<div class="h-1.5 '+st.bar+'"></div>'
-        +'<div class="p-4"><div class="flex items-center justify-between mb-1"><span class="text-[11px] font-mono text-slate-400">'+esc(it.instrument_id)+' · v'+esc(it.current_version)+'</span>'
+        +'<div class="p-4"><div class="flex items-center justify-between mb-2">'
+        +'<span class="w-9 h-9 rounded-xl flex items-center justify-center text-white text-sm font-bold shrink-0" style="background:linear-gradient(135deg,#6d28d9,#0369a1)">'+(i+1)+'</span>'
         +'<span class="text-[11px] px-2 py-0.5 rounded-full '+st.chip+'">'+st.label+'</span></div>'
-        +'<div class="font-semibold text-sm text-slate-800 leading-snug mb-2">'+esc(it.name)+'</div>'
-        +'<div class="text-[11px] text-slate-500 flex items-center justify-between gap-2"><span>'+(CAT_LABEL[it.category]||esc(it.category))+(nitems?' · '+nitems:'')+'</span><span class="text-violet-600 font-medium">'+score+'</span></div></div></button>';
+        +'<div class="font-semibold text-sm text-slate-800 leading-snug mb-1 group-hover:text-violet-700 transition-colors">'+esc(it.name)+'</div>'
+        +'<div class="text-[11px] font-mono text-slate-400 mb-2">'+esc(it.instrument_id)+' · v'+esc(it.current_version)+'</div>'
+        +'<div class="flex items-center justify-between gap-2"><span class="text-[11px] px-2 py-0.5 rounded-full bg-sky-50 text-sky-700">'+cat+(nitems?' · '+nitems:'')+'</span>'
+        +(score?'<span class="text-[11px] px-2 py-0.5 rounded-full bg-violet-50 text-violet-700 font-medium">สอดคล้อง '+score+'</span>':'<span class="text-[11px] text-slate-300 group-hover:text-violet-500 transition-colors inline-flex items-center gap-0.5">ตรวจ <i data-lucide="arrow-right" class="w-3 h-3"></i></span>')
+        +'</div></div></button>';
     }).join('');
+    icons();
   }
 
   function openExpertInstrument(id){ WORK_SEL=id; EXPERT_HUB=false; renderWork('ioc','expert'); }
