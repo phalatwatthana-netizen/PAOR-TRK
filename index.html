@@ -48,6 +48,25 @@
     .paper .opt input { accent-color:#0369a1; }
     .paper .ioc-row { display:flex; align-items:center; gap:14px; margin-top:4px; flex-wrap:wrap; }
     .paper .ioc-box { border:1px solid #cbd5e1; border-radius:8px; padding:3px 10px; display:inline-flex; gap:5px; align-items:center; font-size:.85rem; }
+    /* ===== รูปแบบตอบผู้ทรงแบบกึ่งคอลัมน์: คำถาม | คะแนน 4 สี | ข้อเสนอแนะ ===== */
+    .cvi-item { padding:12px 2px; border-bottom:1px solid #eef2f7; }
+    .cvi-top { display:flex; gap:14px; align-items:flex-start; flex-wrap:wrap; }
+    .cvi-q { flex:1 1 240px; min-width:200px; font-size:.92rem; color:#1e293b; line-height:1.55; }
+    .cvi-no { display:inline-flex; min-width:1.6em; justify-content:center; font-weight:700; color:#6d28d9; margin-right:4px; }
+    .cvi-grid { flex:0 0 auto; width:min(100%,430px); display:grid; grid-template-columns:repeat(4,1fr); gap:6px; }
+    @media (max-width:520px){ .cvi-grid { grid-template-columns:repeat(2,1fr); width:100%; } }
+    .cvi-opt { position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; gap:2px; padding:8px 4px; border-radius:12px; border:1.5px solid #e2e8f0; background:#fff; cursor:pointer; font-size:.72rem; font-weight:600; color:#64748b; transition:all .15s; }
+    .cvi-opt .n { font-size:1rem; font-weight:800; line-height:1; }
+    .cvi-opt input { position:absolute; opacity:0; width:0; height:0; }
+    .cvi-opt[data-l="4"]{ border-top:3px solid #34d399; } .cvi-opt[data-l="3"]{ border-top:3px solid #38bdf8; }
+    .cvi-opt[data-l="2"]{ border-top:3px solid #fbbf24; } .cvi-opt[data-l="1"]{ border-top:3px solid #fb7185; }
+    .cvi-opt:hover { transform:translateY(-1px); box-shadow:0 4px 10px rgba(15,23,42,.08); }
+    .cvi-opt[data-l="4"]:has(input:checked){ background:#10b981; border-color:#10b981; color:#fff; }
+    .cvi-opt[data-l="3"]:has(input:checked){ background:#0ea5e9; border-color:#0ea5e9; color:#fff; }
+    .cvi-opt[data-l="2"]:has(input:checked){ background:#f59e0b; border-color:#f59e0b; color:#fff; }
+    .cvi-opt[data-l="1"]:has(input:checked){ background:#f43f5e; border-color:#f43f5e; color:#fff; }
+    .cvi-note { width:100%; margin-top:8px; border:1px solid #e2e8f0; border-radius:10px; padding:6px 10px; font-family:inherit; font-size:.85rem; background:#fafbff; }
+    .cvi-note:focus { outline:none; border-color:#a78bfa; background:#fff; }
     .no-print { }
     @media print {
       body { background:#fff !important; }
@@ -458,9 +477,7 @@
         g.items.forEach(function(it){
           if(it.domain && it.domain!==lastD){ html+='<div class="domain-title">• '+esc(it.domain)+'</div>'; lastD=it.domain; }
           var key=m.instrument_id+'||'+itemKey(it);
-          html+='<div class="q"><div class="num">'+esc(it.item_no)+'.</div><div class="body"><div>'+esc(it.text)+'</div>'
-            +'<div class="ioc-row">'+[['4','4 สอดคล้องมาก'],['3','3 ปรับเล็กน้อย'],['2','2 ต้องปรับมาก'],['1','1 ไม่สอดคล้อง']].map(function(v){ return '<label class="ioc-box"><input type="radio" name="ioc_'+esc(key)+'" value="'+v[0]+'" data-ioc="'+esc(key)+'" data-inst="'+esc(m.instrument_id)+'" data-no="'+esc(it.item_no)+'"> '+v[1]+'</label>'; }).join('')
-            +'<input placeholder="ข้อเสนอแนะ/ข้อควรปรับ" data-cmt="'+esc(key)+'" data-inst="'+esc(m.instrument_id)+'" class="ans-line academic" style="flex:1;min-width:160px"></div></div></div>';
+          html+=cviItemHtml({key:key,no:it.item_no,text:it.text,inst:m.instrument_id});
         });
       });
     });
@@ -479,7 +496,7 @@
       return {ioc:ioc,cmt:cmt,ts:Date.now()};
     }
     function update(){
-      var s=snap(), total=document.querySelectorAll('.ioc-row').length, rated=Object.keys(s.ioc).length, rel=0;
+      var s=snap(), total=document.querySelectorAll('.cvi-item').length, rated=Object.keys(s.ioc).length, rel=0;
       Object.keys(s.ioc).forEach(function(k){ if(Number(s.ioc[k])>=3) rel++; });
       var scvi=rated?Math.round(rel/rated*100):0;
       var b=document.getElementById('live-score');
@@ -503,7 +520,7 @@
     document.querySelectorAll('[data-cmt]').forEach(function(el){ var inst=el.getAttribute('data-inst'), key=el.getAttribute('data-cmt'); if(byInst[inst]&&byInst[inst][key]) byInst[inst][key].comment=el.value; });
     var insts=Object.keys(byInst);
     if(!insts.length){ toast('ยังไม่ได้ให้คะแนน',false); return; }
-    var total=document.querySelectorAll('.ioc-row').length;
+    var total=document.querySelectorAll('.cvi-item').length;
     var rated=0; insts.forEach(function(i){ rated+=Object.keys(byInst[i]).length; });
     if(rated<total && !confirm('ยังให้คะแนนไม่ครบ ('+rated+'/'+total+' ข้อ)\nต้องการส่งเท่าที่ทำไว้เลยหรือไม่? (ร่างถูกบันทึกอัตโนมัติอยู่แล้ว)')) return;
     showModal('<div class="text-center"><i data-lucide="loader" class="w-8 h-8 mx-auto text-violet-500 animate-spin"></i><p class="text-sm text-slate-500 mt-2">กำลังส่งคะแนน '+insts.length+' ชุด...</p></div>');
@@ -579,7 +596,7 @@
     }
     function updateLive(){
       var snap=snapshot();
-      var total=document.querySelectorAll('.ioc-row').length;
+      var total=document.querySelectorAll('.cvi-item').length;
       var rated=Object.keys(snap.ioc).length;
       var rel=0; Object.keys(snap.ioc).forEach(function(k){ if(Number(snap.ioc[k])>=3) rel++; });
       var scvi=rated?Math.round(rel/rated*100):0;
@@ -596,6 +613,18 @@
     var dr=loadDraft(EXPERT_ID,id,version); if(!dr) return;
     if(dr.ioc) Object.keys(dr.ioc).forEach(function(k){ var el=document.querySelector('[data-ioc="'+(window.CSS&&CSS.escape?CSS.escape(k):k)+'"][value="'+dr.ioc[k]+'"]'); if(el) el.checked=true; });
     if(dr.cmt) Object.keys(dr.cmt).forEach(function(k){ var el=document.querySelector('[data-cmt="'+(window.CSS&&CSS.escape?CSS.escape(k):k)+'"]'); if(el) el.value=dr.cmt[k]; });
+  }
+
+  // แถวให้คะแนนผู้ทรงแบบกึ่งคอลัมน์ (คำถาม | 4 ตัวเลือกสี | ข้อเสนอแนะ)
+  var CVI_OPTS=[['4','สอดคล้องมาก'],['3','ปรับเล็กน้อย'],['2','ต้องปรับมาก'],['1','ไม่สอดคล้อง']];
+  function cviItemHtml(o){
+    var inst=o.inst?' data-inst="'+esc(o.inst)+'"':'';
+    var grid=CVI_OPTS.map(function(v){
+      return '<label class="cvi-opt" data-l="'+v[0]+'"><input type="radio" name="ioc_'+esc(o.key)+'" value="'+v[0]+'" data-ioc="'+esc(o.key)+'"'+inst+' data-no="'+esc(o.no)+'"><span class="n">'+v[0]+'</span><span>'+v[1]+'</span></label>';
+    }).join('');
+    return '<div class="cvi-item"><div class="cvi-top"><div class="cvi-q"><span class="cvi-no">'+esc(o.no)+'.</span>'+esc(o.text)+'</div>'
+      +'<div class="cvi-grid">'+grid+'</div></div>'
+      +'<input class="cvi-note" placeholder="ข้อเสนอแนะ/ข้อควรปรับ (ถ้ามี)" data-cmt="'+esc(o.key)+'"'+inst+'></div>';
   }
 
   function renderFormPanel(panel, d, role){
@@ -648,10 +677,9 @@
       var lastD='';
       g.items.forEach(function(it){
         if(it.domain && it.domain!==lastD){ html+='<div class="domain-title">• '+esc(it.domain)+'</div>'; lastD=it.domain; }
+        if(role==='expert'){ html+=cviItemHtml({key:itemKey(it),no:it.item_no,text:it.text}); return; }
         html+='<div class="q"><div class="num">'+esc(it.item_no)+'.</div><div class="body"><div>'+esc(it.text)+'</div>';
-        if(role==='respondent') html+=inputFor(it);
-        else html+='<div class="ioc-row">'+[['4','4 สอดคล้องมาก'],['3','3 ปรับเล็กน้อย'],['2','2 ต้องปรับมาก'],['1','1 ไม่สอดคล้อง']].map(function(v){ return '<label class="ioc-box"><input type="radio" name="ioc_'+esc(itemKey(it))+'" value="'+v[0]+'" data-ioc="'+esc(itemKey(it))+'" data-no="'+esc(it.item_no)+'"> '+v[1]+'</label>'; }).join('')+'<input placeholder="ข้อเสนอแนะ/ข้อควรปรับ" data-cmt="'+esc(itemKey(it))+'" class="ans-line academic" style="flex:1;min-width:160px"></div>';
-        html+='</div></div>';
+        html+=inputFor(it); html+='</div></div>';
       });
     });
     html+='</div>'; // .paper
@@ -680,7 +708,7 @@
     document.querySelectorAll('[data-cmt]').forEach(function(el){ var k=el.getAttribute('data-cmt'); if(byKey[k]) byKey[k].comment=el.value; });
     var reviews=Object.keys(byKey).map(function(k){return byKey[k];});
     if(!reviews.length){ toast('ยังไม่ได้ให้คะแนน',false); return; }
-    var total=document.querySelectorAll('.ioc-row').length;
+    var total=document.querySelectorAll('.cvi-item').length;
     var rel=reviews.filter(function(r){return Number(r.cvi_rating)>=3;}).length;
     var scvi=reviews.length?Math.round(rel/reviews.length*100):0;
     if(reviews.length<total && !confirm('ยังให้คะแนนไม่ครบ ('+reviews.length+'/'+total+' ข้อ)\nต้องการส่งเท่าที่ทำไว้เลยหรือไม่? (ร่างถูกบันทึกอัตโนมัติอยู่แล้ว)')) return;
