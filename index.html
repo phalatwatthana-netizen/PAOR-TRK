@@ -61,6 +61,7 @@
 </head>
 <body class="text-slate-800 antialiased">
   <div id="toast" class="hidden fixed top-4 right-4 z-50 px-4 py-2.5 rounded-xl text-sm shadow-lg"></div>
+  <div id="modal" class="hidden fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4" onclick="if(event.target===this)closeModal()"><div id="modal-body" class="bg-white rounded-3xl shadow-2xl p-6 max-w-sm w-full"></div></div>
 
   <div class="flex min-h-screen w-full overflow-x-hidden">
     <!-- Sidebar -->
@@ -199,6 +200,10 @@
   var API = localStorage.getItem('paor_api') || DEFAULT_API;
   var INSTRUMENTS = [];
   var DETAIL = {};
+  var EXPERT_ID = '';          // รหัส/ชื่อผู้ทรง (มาจากลิงก์แยกคน) — ว่าง = โหมดแอดมิน
+  var EXPERT_HUB = false;       // true = แสดงหน้ารวมการ์ดเครื่องมือของผู้ทรงคนนั้น
+  var REVIEW_STATUS = [];       // สถานะการตรวจของผู้ทรงรายคน (จาก backend)
+  var LIVE_TIMER = null;        // ตัวจับเวลาบันทึกร่างอัตโนมัติ
 
   var CAT_LABEL = { rating:'มาตรวัด (Likert)', screening:'คัดกรอง', record:'บันทึกข้อมูล', registry:'ทะเบียน', audit:'ตรวจสอบคุณภาพ', observation:'สังเกต', qualitative:'เชิงคุณภาพ' };
   var STATUS = { draft:['ตั้งต้น (ร่าง)','bg-amber-100 text-amber-800'], review:['ส่งผู้ทรง','bg-violet-100 text-violet-800'], published:['ใช้จริง','bg-emerald-100 text-emerald-800'] };
@@ -233,7 +238,7 @@
     Array.prototype.forEach.call(document.querySelectorAll('.nav-btn'),function(b){ b.classList.toggle('active', b.getAttribute('data-tab')===tab); });
     var meta=NAV.filter(function(n){return n[0]===tab;})[0];
     if(meta){ document.getElementById('page-title').textContent=meta[1]; document.getElementById('page-subtitle').textContent=meta[3]; }
-    if(tab==='ioc') renderWork('ioc','expert');
+    if(tab==='ioc'){ if(EXPERT_ID && EXPERT_HUB) renderExpertHub(); else renderWork('ioc','expert'); }
     if(tab==='tryout') renderWork('tryout','respondent');
     if(tab==='deploy') renderDeploy();
     if(tab==='analytics') renderWork('analytics','analysis');
@@ -350,14 +355,114 @@
   }
   var RIGHTS='ข้อมูลทั้งหมดจะถูกเก็บรักษาเป็นความลับอย่างเคร่งครัด ใช้รหัสแทนชื่อ ใช้เพื่อการวิจัยเท่านั้น และนำเสนอผลในภาพรวมโดยไม่เปิดเผยข้อมูลที่ระบุตัวตนได้ ท่านมีสิทธิ์ปฏิเสธการตอบหรือถอนตัวได้ตลอดเวลา โดยไม่มีผลกระทบต่อการรักษาพยาบาลหรือการปฏิบัติงานของท่าน';
 
+  // ================= โหมดผู้ทรงคุณวุฒิ (ลิงก์แยกคน) =================
+  function draftKey(exp,id,ver){ return 'paor_cvi_'+exp+'_'+id+'_v'+ver; }
+  function loadDraft(exp,id,ver){ try{ return JSON.parse(localStorage.getItem(draftKey(exp,id,ver))||'null'); }catch(e){ return null; } }
+  function saveDraft(exp,id,ver,data){ try{ localStorage.setItem(draftKey(exp,id,ver), JSON.stringify(data)); }catch(e){} }
+  function clearDraft(exp,id,ver){ try{ localStorage.removeItem(draftKey(exp,id,ver)); }catch(e){} }
+
+  // รวมสถานะจาก backend (ส่งแล้ว) + ร่างในเครื่อง (localStorage) → สี/ข้อความ
+  function cardStatusOf(s){
+    var total=s.totalItems||0, rated=s.ratedItems||0;
+    if(total>0 && rated>=total) return {key:'done', label:'ส่งครบแล้ว', bar:'bg-emerald-500', chip:'bg-emerald-100 text-emerald-800'};
+    if(rated>0) return {key:'partial', label:'ส่งบางส่วน ('+rated+'/'+total+')', bar:'bg-violet-500', chip:'bg-violet-100 text-violet-800'};
+    var dr=loadDraft(EXPERT_ID,s.instrument_id,s.version);
+    if(dr && dr.ioc && Object.keys(dr.ioc).length) return {key:'draft', label:'ร่าง ('+Object.keys(dr.ioc).length+'/'+total+')', bar:'bg-amber-400', chip:'bg-amber-100 text-amber-800'};
+    return {key:'todo', label:'ยังไม่เริ่ม', bar:'bg-slate-300', chip:'bg-slate-100 text-slate-600'};
+  }
+
+  function showModal(html){
+    var m=document.getElementById('modal');
+    document.getElementById('modal-body').innerHTML=html;
+    m.classList.remove('hidden'); icons();
+  }
+  function closeModal(){ document.getElementById('modal').classList.add('hidden'); }
+
+  function renderExpertHub(){
+    var host=document.getElementById('tab-ioc');
+    host.innerHTML='<div class="glass-card rounded-2xl border border-violet-100 p-4 mb-3 flex items-center justify-between gap-3 flex-wrap">'
+      +'<div><p class="text-xs text-slate-500">ลิงก์สำหรับผู้ทรงคุณวุฒิ</p><p class="font-bold text-slate-800"><i data-lucide="user-check" class="w-4 h-4 inline"></i> '+esc(EXPERT_ID)+'</p></div>'
+      +'<div class="flex gap-2"><button onclick="reviewAllNext()" class="px-4 py-2 rounded-xl bg-violet-600 text-white text-sm font-semibold hover:bg-violet-700">ตรวจทั้งหมด (ต่อเนื่อง)</button>'
+      +'<button onclick="loadReviewStatus()" class="px-3 py-2 rounded-xl bg-slate-100 text-slate-700 text-sm font-semibold">รีเฟรช</button></div></div>'
+      +'<div id="hub-cards" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3"><p class="text-sm text-slate-400">กำลังโหลดสถานะ...</p></div>';
+    icons();
+    loadReviewStatus();
+  }
+
+  function loadReviewStatus(){
+    return apiGet({action:'reviewStatus',expert_id:EXPERT_ID}).then(function(res){
+      REVIEW_STATUS=(res.status==='ok'&&res.data)||[];
+      renderHubCards();
+    }).catch(function(e){ var el=document.getElementById('hub-cards'); if(el) el.innerHTML='<p class="text-sm text-rose-500">โหลดไม่สำเร็จ: '+esc(e.message)+'</p>'; });
+  }
+
+  function renderHubCards(){
+    var el=document.getElementById('hub-cards'); if(!el) return;
+    if(!REVIEW_STATUS.length){ el.innerHTML='<p class="text-sm text-slate-400">ยังไม่มีเครื่องมือให้ตรวจ</p>'; return; }
+    var done=0; REVIEW_STATUS.forEach(function(s){ if(cardStatusOf(s).key==='done') done++; });
+    el.innerHTML='<div class="sm:col-span-2 lg:col-span-3 text-xs text-slate-500 -mb-1">ความคืบหน้า: ตรวจครบแล้ว '+done+' / '+REVIEW_STATUS.length+' เครื่องมือ</div>'
+      +REVIEW_STATUS.map(function(s){
+      var st=cardStatusOf(s);
+      var score=(s.scviAve!=null)?('คะแนนของท่าน (สอดคล้อง) '+Math.round(s.scviAve*100)+'%'):'ยังไม่มีคะแนน';
+      return '<button onclick="openExpertInstrument(\''+s.instrument_id+'\')" class="text-left glass-card rounded-2xl border border-slate-100 overflow-hidden hover:shadow-glow transition">'
+        +'<div class="h-1.5 '+st.bar+'"></div>'
+        +'<div class="p-4"><div class="flex items-center justify-between mb-1"><span class="text-[11px] font-mono text-slate-400">'+esc(s.instrument_id)+' · v'+esc(s.version)+'</span>'
+        +'<span class="text-[11px] px-2 py-0.5 rounded-full '+st.chip+'">'+st.label+'</span></div>'
+        +'<div class="font-semibold text-sm text-slate-800 leading-snug mb-2">'+esc(s.name)+'</div>'
+        +'<div class="text-[11px] text-slate-500 flex items-center justify-between"><span>'+(CAT_LABEL[s.category]||esc(s.category))+' · '+s.totalItems+' ข้อ</span><span class="text-violet-600 font-medium">'+score+'</span></div></div></button>';
+    }).join('');
+  }
+
+  function openExpertInstrument(id){ WORK_SEL=id; EXPERT_HUB=false; renderWork('ioc','expert'); }
+
+  // ตรวจทั้งหมดต่อเนื่อง: เปิดเครื่องมือแรกที่ยัง "ไม่เสร็จ"
+  function reviewAllNext(){
+    var next=REVIEW_STATUS.filter(function(s){ return cardStatusOf(s).key!=='done'; })[0];
+    if(!next){ showModal('<div class="text-center"><i data-lucide="party-popper" class="w-10 h-10 mx-auto text-emerald-500"></i><h3 class="font-bold text-lg mt-2 text-slate-800">ตรวจครบทุกเครื่องมือแล้ว</h3><p class="text-sm text-slate-500 mt-1">ขอบคุณสำหรับการประเมินความตรงเชิงเนื้อหาครับ</p><button onclick="closeModal()" class="mt-4 px-5 py-2 rounded-xl bg-slate-800 text-white text-sm font-semibold">ปิด</button></div>'); return; }
+    openExpertInstrument(next.instrument_id);
+  }
+
+  // บันทึกร่างอัตโนมัติ + คำนวณคะแนนเรียลไทม์ของผู้ทรง
+  function bindExpertLive(id,version){
+    function snapshot(){
+      var ioc={},cmt={};
+      document.querySelectorAll('[data-ioc]').forEach(function(el){ if(el.checked) ioc[el.getAttribute('data-ioc')]=el.value; });
+      document.querySelectorAll('[data-cmt]').forEach(function(el){ if(el.value) cmt[el.getAttribute('data-cmt')]=el.value; });
+      return {ioc:ioc,cmt:cmt,ts:Date.now()};
+    }
+    function updateLive(){
+      var snap=snapshot();
+      var total=document.querySelectorAll('.ioc-row').length;
+      var rated=Object.keys(snap.ioc).length;
+      var rel=0; Object.keys(snap.ioc).forEach(function(k){ if(Number(snap.ioc[k])>=3) rel++; });
+      var scvi=rated?Math.round(rel/rated*100):0;
+      var b=document.getElementById('live-score');
+      if(b) b.innerHTML='ให้คะแนนแล้ว <b>'+rated+'/'+total+'</b> ข้อ · สอดคล้อง (3–4) <b>'+rel+'</b> ข้อ · คะแนนความสอดคล้องของท่าน <b class="text-violet-700">'+scvi+'%</b>'+(rated<total?' · <span class="text-amber-600">ร่างถูกบันทึกอัตโนมัติ</span>':' · <span class="text-emerald-600">ครบแล้ว พร้อมส่ง</span>');
+      clearTimeout(LIVE_TIMER); LIVE_TIMER=setTimeout(function(){ saveDraft(EXPERT_ID,id,version,snap); },500);
+    }
+    var panel=document.getElementById('ioc-panel');
+    if(panel){ panel.addEventListener('change',updateLive); panel.addEventListener('input',updateLive); }
+    updateLive();
+  }
+
+  function restoreDraft(id,version){
+    var dr=loadDraft(EXPERT_ID,id,version); if(!dr) return;
+    if(dr.ioc) Object.keys(dr.ioc).forEach(function(k){ var el=document.querySelector('[data-ioc="'+(window.CSS&&CSS.escape?CSS.escape(k):k)+'"][value="'+dr.ioc[k]+'"]'); if(el) el.checked=true; });
+    if(dr.cmt) Object.keys(dr.cmt).forEach(function(k){ var el=document.querySelector('[data-cmt="'+(window.CSS&&CSS.escape?CSS.escape(k):k)+'"]'); if(el) el.value=dr.cmt[k]; });
+  }
+
   function renderFormPanel(panel, d, role){
     var m=d.meta, groups=groupSections(d.items), f=frontOf(d), html='';
 
     // แถบเครื่องมือ (ไม่พิมพ์) — ระบุตัวผู้ตอบ + ปุ่มพิมพ์
     html+='<div class="no-print flex items-center justify-between gap-3 flex-wrap mb-3">';
-    if(role==='expert') html+='<input id="expert-id" placeholder="รหัส/ชื่อผู้ทรงคุณวุฒิ" class="px-3 py-2 rounded-xl border border-violet-200 text-sm">';
+    if(role==='expert'){
+      if(EXPERT_ID) html+='<div class="flex items-center gap-2 flex-wrap"><button onclick="backToHub()" class="px-3 py-2 rounded-xl bg-violet-100 text-violet-800 text-sm font-semibold hover:bg-violet-200"><i data-lucide="arrow-left" class="w-4 h-4 inline"></i> หน้ารวม</button><span class="px-3 py-2 rounded-xl bg-violet-50 border border-violet-200 text-sm text-violet-800">ผู้ทรง: <b>'+esc(EXPERT_ID)+'</b></span><input type="hidden" id="expert-id" value="'+esc(EXPERT_ID)+'"></div>';
+      else html+='<input id="expert-id" placeholder="รหัส/ชื่อผู้ทรงคุณวุฒิ" class="px-3 py-2 rounded-xl border border-violet-200 text-sm">';
+    }
     else html+='<div class="flex gap-2 flex-wrap"><input id="r-group" placeholder="กลุ่ม (เช่น A)" class="px-3 py-2 rounded-xl border border-sky-200 text-sm w-28"><input id="r-round" placeholder="รอบ/ครั้งที่" class="px-3 py-2 rounded-xl border border-sky-200 text-sm w-32"></div>';
     html+='<button onclick="window.print()" class="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium"><i data-lucide="printer" class="w-4 h-4"></i> พิมพ์/บันทึก PDF</button></div>';
+    if(role==='expert') html+='<div id="live-score" class="no-print sticky top-2 z-20 mb-3 px-4 py-2.5 rounded-xl bg-white/90 backdrop-blur border border-violet-200 text-sm text-slate-700 shadow-soft"></div>';
 
     if(role==='expert' && m.status==='draft')
       html+='<div class="no-print bg-amber-50 border border-amber-200 rounded-xl p-3 mb-3 text-xs text-amber-800 flex items-center justify-between gap-2 flex-wrap"><span>เครื่องมือยังเป็นฉบับร่าง — ควร freeze เป็นฉบับส่งผู้ทรงก่อน</span><button onclick="doFreeze(\''+m.instrument_id+'\',\'sendToReview\')" class="px-3 py-1 rounded bg-violet-600 text-white font-semibold">ส่งให้ผู้ทรง (freeze)</button></div>';
@@ -407,7 +512,10 @@
     if(role==='expert') html+='<button onclick="submitExpert(\''+m.instrument_id+'\','+d.version+')" class="no-print w-full mt-4 py-2.5 rounded-xl bg-violet-600 text-white font-semibold hover:bg-violet-700">ส่งคะแนนความตรง (CVI)</button>';
     else html+='<button onclick="submitRespondent(\''+m.instrument_id+'\','+d.version+')" class="no-print w-full mt-4 py-2.5 rounded-xl hero-gradient text-white font-semibold">บันทึกคำตอบ</button>';
     panel.innerHTML=html;
+    if(role==='expert' && EXPERT_ID){ restoreDraft(m.instrument_id,d.version); bindExpertLive(m.instrument_id,d.version); }
   }
+
+  function backToHub(){ EXPERT_HUB=true; renderExpertHub(); }
 
   function collectAnswers(){ var ans={}; document.querySelectorAll('[data-k]').forEach(function(el){ var k=el.getAttribute('data-k'); if(el.type==='radio'){ if(el.checked) ans[k]=el.value; } else if(el.value!=='') ans[k]=el.value; }); return ans; }
 
@@ -425,9 +533,21 @@
     document.querySelectorAll('[data-cmt]').forEach(function(el){ var k=el.getAttribute('data-cmt'); if(byKey[k]) byKey[k].comment=el.value; });
     var reviews=Object.keys(byKey).map(function(k){return byKey[k];});
     if(!reviews.length){ toast('ยังไม่ได้ให้คะแนน',false); return; }
+    var total=document.querySelectorAll('.ioc-row').length;
+    var rel=reviews.filter(function(r){return Number(r.cvi_rating)>=3;}).length;
+    var scvi=reviews.length?Math.round(rel/reviews.length*100):0;
+    if(reviews.length<total && !confirm('ยังให้คะแนนไม่ครบ ('+reviews.length+'/'+total+' ข้อ)\nต้องการส่งเท่าที่ทำไว้เลยหรือไม่? (ร่างถูกบันทึกอัตโนมัติอยู่แล้ว)')) return;
+    showModal('<div class="text-center"><i data-lucide="loader" class="w-8 h-8 mx-auto text-violet-500 animate-spin"></i><p class="text-sm text-slate-500 mt-2">กำลังส่งคะแนน...</p></div>');
     apiPost({action:'submitReview',instrument_id:id,version:version,expert_id:expert,reviews:reviews})
-    .then(function(res){ var ok=res.status==='ok'; toast(ok?'ส่งคะแนนความตรงแล้ว ✓ ('+res.data.count+' ข้อ)':'ผิดพลาด: '+(res.message||''),ok); })
-    .catch(function(e){ toast('ส่งไม่สำเร็จ: '+e.message,false); });
+    .then(function(res){
+      if(res.status!=='ok'){ showModal('<div class="text-center"><i data-lucide="x-circle" class="w-10 h-10 mx-auto text-rose-500"></i><h3 class="font-bold text-lg mt-2 text-slate-800">ส่งไม่สำเร็จ</h3><p class="text-sm text-slate-500 mt-1">'+esc(res.message||'')+'</p><button onclick="closeModal()" class="mt-4 px-5 py-2 rounded-xl bg-slate-800 text-white text-sm font-semibold">ปิด</button></div>'); return; }
+      if(EXPERT_ID) clearDraft(EXPERT_ID,id,version);
+      showModal('<div class="text-center"><i data-lucide="check-circle-2" class="w-12 h-12 mx-auto text-emerald-500"></i><h3 class="font-bold text-lg mt-2 text-slate-800">ส่งคะแนนความตรงแล้ว</h3>'
+        +'<p class="text-sm text-slate-600 mt-1">'+esc(id)+' · '+res.data.count+' ข้อ</p>'
+        +'<div class="mt-3 inline-block px-4 py-2 rounded-xl bg-violet-50 border border-violet-200 text-sm text-violet-800">คะแนนความสอดคล้องของท่าน <b>'+scvi+'%</b> ('+rel+'/'+reviews.length+' ข้อ)</div>'
+        +'<div class="mt-4 flex gap-2 justify-center">'+(EXPERT_ID?'<button onclick="closeModal();reviewAllNext()" class="px-5 py-2 rounded-xl bg-violet-600 text-white text-sm font-semibold">เครื่องมือถัดไป</button><button onclick="closeModal();backToHub()" class="px-5 py-2 rounded-xl bg-slate-100 text-slate-700 text-sm font-semibold">กลับหน้ารวม</button>':'<button onclick="closeModal()" class="px-5 py-2 rounded-xl bg-slate-800 text-white text-sm font-semibold">ปิด</button>')+'</div></div>');
+    })
+    .catch(function(e){ showModal('<div class="text-center"><i data-lucide="x-circle" class="w-10 h-10 mx-auto text-rose-500"></i><h3 class="font-bold text-lg mt-2 text-slate-800">ส่งไม่สำเร็จ</h3><p class="text-sm text-slate-500 mt-1">'+esc(e.message)+'</p><button onclick="closeModal()" class="mt-4 px-5 py-2 rounded-xl bg-slate-800 text-white text-sm font-semibold">ปิด</button></div>'); });
   }
 
   function doFreeze(id,action){
@@ -517,9 +637,27 @@
     host.innerHTML='<div class="glass-card rounded-2xl border border-sky-100 p-4 space-y-3"><h3 class="font-bold text-slate-700">สร้างลิงก์เก็บข้อมูล</h3>'
       +'<div class="flex gap-2 flex-wrap items-center"><select id="dp-sel" onchange="WORK_SEL=this.value;renderDeploy()" class="flex-1 min-w-[220px] px-3 py-2 rounded-xl border border-sky-200 text-sm">'+opts+'</select>'
       +'<select id="dp-role" onchange="renderDeployLink()" class="px-3 py-2 rounded-xl border border-sky-200 text-sm"><option value="respondent">กลุ่มตัวอย่าง</option><option value="expert">ผู้ทรง (IOC)</option></select>'
-      +'<input id="dp-group" placeholder="กลุ่ม (เช่น A)" oninput="renderDeployLink()" class="px-3 py-2 rounded-xl border border-sky-200 text-sm w-32"></div><div id="dp-out"></div></div>';
+      +'<input id="dp-group" placeholder="กลุ่ม (เช่น A)" oninput="renderDeployLink()" class="px-3 py-2 rounded-xl border border-sky-200 text-sm w-32"></div><div id="dp-out"></div></div>'
+      +'<div class="glass-card rounded-2xl border border-violet-100 p-4 space-y-3 mt-3"><h3 class="font-bold text-slate-700"><i data-lucide="user-check" class="w-4 h-4 inline text-violet-600"></i> ลิงก์ผู้ทรงคุณวุฒิ (แยก 3 คน)</h3>'
+      +'<p class="text-xs text-slate-500">แต่ละลิงก์เปิด “หน้ารวม” ให้ผู้ทรงเลือกตรวจทีละชุดหรือตรวจทั้งหมดต่อเนื่อง — เห็นคะแนนตนเองเรียลไทม์ บันทึกร่างอัตโนมัติ และมีป๊อปอัพยืนยันเมื่อส่ง</p>'
+      +'<div class="grid sm:grid-cols-3 gap-2">'+[1,2,3].map(function(n){ return '<input id="exp-name-'+n+'" oninput="renderExpertLinks()" placeholder="ชื่อ/รหัส ผู้ทรงคนที่ '+n+'" value="ผู้ทรงคนที่ '+n+'" class="px-3 py-2 rounded-xl border border-violet-200 text-sm">'; }).join('')+'</div>'
+      +'<div id="exp-links"></div></div>';
     renderDeployLink();
+    renderExpertLinks();
+    icons();
   }
+  function renderExpertLinks(){
+    var out=document.getElementById('exp-links'); if(!out) return;
+    var base=location.origin+location.pathname;
+    out.innerHTML=[1,2,3].map(function(n){
+      var name=(document.getElementById('exp-name-'+n)||{}).value||('ผู้ทรงคนที่ '+n);
+      var url=base+'?role=expert&expert='+encodeURIComponent(name);
+      return '<div class="flex gap-2 items-center mt-2"><span class="text-xs font-semibold text-violet-700 w-6">'+n+'.</span>'
+        +'<input readonly value="'+esc(url)+'" class="flex-1 px-3 py-2 rounded-lg border border-slate-200 text-xs bg-slate-50" onclick="this.select()">'
+        +'<button onclick="copyText(\''+esc(url).replace(/'/g,"\\'")+'\')" class="px-3 py-2 rounded-lg bg-violet-600 text-white text-xs font-semibold">คัดลอก</button></div>';
+    }).join('');
+  }
+  function copyText(t){ var i=document.createElement('input'); i.value=t; document.body.appendChild(i); i.select(); try{document.execCommand('copy');}catch(e){} document.body.removeChild(i); toast('คัดลอกลิงก์แล้ว',true); }
   function renderDeployLink(){
     var base=location.origin+location.pathname;
     var role=(document.getElementById('dp-role')||{}).value||'respondent';
@@ -533,9 +671,17 @@
   function copyUrl(){ var i=document.getElementById('dp-url'); i.select(); try{document.execCommand('copy');}catch(e){} toast('คัดลอกลิงก์แล้ว',true); }
 
   function handleDeepLink(){
-    var p=new URLSearchParams(location.search), id=p.get('open'); if(!id) return false;
+    var p=new URLSearchParams(location.search);
+    var exp=p.get('expert')||'', id=p.get('open'), role=p.get('role')||'respondent', grp=p.get('group')||'';
+    // ลิงก์ผู้ทรงแยกคน: ?role=expert&expert=<ชื่อ/รหัส>  (ไม่มี open = เปิดหน้ารวมการ์ด)
+    if(role==='expert' && exp){
+      EXPERT_ID=exp;
+      if(id){ WORK_SEL=id; EXPERT_HUB=false; switchTab('ioc'); }
+      else { EXPERT_HUB=true; switchTab('ioc'); }
+      return true;
+    }
+    if(!id) return false;
     WORK_SEL=id;
-    var role=p.get('role')||'respondent', grp=p.get('group')||'';
     switchTab(role==='expert'?'ioc':'tryout');
     if(grp) setTimeout(function(){ var g=document.getElementById('r-group'); if(g) g.value=grp; },900);
     return true;
