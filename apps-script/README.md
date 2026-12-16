@@ -28,3 +28,44 @@ GitHub Actions จะ push โค้ดในโฟลเดอร์นี้�
 push โค้ดเข้า branch `main` หรือ `claude/vibrant-fermi-2svolt` → GitHub Actions รัน `clasp push` ให้อัตโนมัติ
 
 > หมายเหตุ: credential ของ clasp มีวันหมดอายุ ถ้า Actions เริ่ม error เรื่องล็อกอิน ให้ `clasp login` ใหม่แล้วอัปเดต secret `CLASPRC_JSON`
+
+---
+
+# API (Phase 1) — เครื่องมือวิจัยแบบ data-driven + versioning
+
+โมเดลข้อมูล 5 ชีต: `Instruments`, `Versions`, `Items`, `ExpertReviews`, `Responses`
+
+## เริ่มใช้งานครั้งแรก
+ส่ง POST `{"action":"setup","seedDemo":true}` ครั้งเดียว เพื่อสร้างชีตทั้งหมด (+ ข้อมูลตัวอย่าง)
+
+## GET (อ่าน) — `?action=`
+| action | พารามิเตอร์ | ได้อะไร |
+|---|---|---|
+| `ping` | - | เช็กว่าเว็บแอปทำงาน |
+| `instruments` | - | รายการเครื่องมือทั้งหมด |
+| `instrument` | `id` [`version`] | metadata + ข้อคำถาม + ประวัติเวอร์ชัน |
+| `reviews` | `id` [`version`] | คำตอบผู้ทรง + IOC รายข้อ |
+| `responses` | `id` [`version`] | คำตอบกลุ่มตัวอย่าง |
+| `analysis` | `id` [`version`] | IOC + Cronbach alpha + mean/SD รายข้อ |
+
+## POST (เขียน) — body JSON `{"action":...}`
+| action | body | ทำอะไร |
+|---|---|---|
+| `setup` | `seedDemo` | สร้างชีต (เรียกซ้ำได้) |
+| `saveInstrument` | `instrument_id?`, `name`, `type`, `scale`, `phase` | สร้าง/แก้ทะเบียนเครื่องมือ (draft) |
+| `saveItems` | `instrument_id`, `items[]` | บันทึกข้อคำถาม (ถ้าเวอร์ชันถูก freeze แล้วจะสร้างเวอร์ชันใหม่ให้อัตโนมัติ) |
+| `sendToReview` | `id`, `author?`, `note?` | freeze เป็นฉบับส่งผู้ทรง (ล็อก) |
+| `publish` | `id`, `author?`, `note?` | freeze เป็นฉบับใช้จริง (ล็อก) |
+| `submitReview` | `instrument_id`, `version`, `expert_id?`, `reviews[]` | บันทึกคะแนน IOC ของผู้ทรง |
+| `submitResponse` | `instrument_id`, `version`, `group?`, `phase?`, `answers` | บันทึกคำตอบกลุ่มตัวอย่าง |
+
+### วงจรการใช้งาน (สถานะเครื่องมือ)
+```
+draft (แก้อิสระ) --sendToReview--> review (ล็อก, ผู้ทรงให้ IOC)
+   ^                                     |
+   |  saveItems อีกครั้ง = เวอร์ชันใหม่    v
+   +----------------------------- publish --> published (ล็อก, เก็บคำตอบกลุ่มตัวอย่าง)
+```
+คำตอบทุกชุดผูกกับ `(instrument_id, version)` → แก้เครื่องมือได้เรื่อยๆ โดยข้อมูลเก่าไม่ปน
+
+> เกณฑ์ IOC ผ่านรายข้อ: ค่าเฉลี่ย >= 0.5 (ปรับได้ที่ `IOC_PASS_THRESHOLD` ใน Code.gs)
