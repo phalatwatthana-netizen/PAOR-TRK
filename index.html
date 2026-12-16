@@ -65,7 +65,7 @@
 
   <div class="flex min-h-screen w-full overflow-x-hidden">
     <!-- Sidebar -->
-    <aside class="hidden lg:flex lg:flex-col lg:w-72 sidebar-gradient text-white shadow-xl shrink-0">
+    <aside id="sidebar" class="hidden lg:flex lg:flex-col lg:w-72 sidebar-gradient text-white shadow-xl shrink-0">
       <div class="p-6 border-b border-white/15">
         <div class="flex items-center gap-3">
           <div class="w-11 h-11 rounded-2xl bg-white/15 flex items-center justify-center border border-white/25"><i data-lucide="activity" class="w-6 h-6 text-cyan-200"></i></div>
@@ -92,13 +92,13 @@
       <header class="sticky top-0 z-30 glass-card border-b border-sky-100 px-4 sm:px-6 lg:px-8 py-3.5">
         <div class="flex items-center justify-between gap-4">
           <div class="flex items-center gap-3">
-            <button onclick="toggleMenu()" class="lg:hidden p-2.5 rounded-xl bg-sky-50 text-sky-700"><i data-lucide="menu" class="w-5 h-5"></i></button>
+            <button id="btn-menu" onclick="toggleMenu()" class="lg:hidden p-2.5 rounded-xl bg-sky-50 text-sky-700"><i data-lucide="menu" class="w-5 h-5"></i></button>
             <div>
               <h2 id="page-title" class="text-lg sm:text-xl font-bold text-slate-800">ภาพรวมโครงการวิจัย PAOR</h2>
               <p id="page-subtitle" class="text-xs text-slate-500 hidden sm:block">ติดตามเครื่องมือวิจัย การเก็บข้อมูล และผลวิเคราะห์จาก Google Sheets</p>
             </div>
           </div>
-          <button onclick="loadInstruments(true)" class="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200/70 text-xs sm:text-sm font-medium">
+          <button id="btn-refresh" onclick="loadInstruments(true)" class="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200/70 text-xs sm:text-sm font-medium">
             <i data-lucide="refresh-cw" class="w-4 h-4"></i><span class="hidden sm:inline">รีเฟรช</span>
           </button>
         </div>
@@ -204,6 +204,7 @@
   var EXPERT_HUB = false;       // true = แสดงหน้ารวมการ์ดเครื่องมือของผู้ทรงคนนั้น
   var REVIEW_STATUS = [];       // สถานะการตรวจของผู้ทรงรายคน (จาก backend)
   var LIVE_TIMER = null;        // ตัวจับเวลาบันทึกร่างอัตโนมัติ
+  var LOCKED = false;           // true = เปิดจากลิงก์แชร์ → เห็นเฉพาะงานของตนเอง (ซ่อนเมนู/ภาพรวม/ระบบ)
 
   var CAT_LABEL = { rating:'มาตรวัด (Likert)', screening:'คัดกรอง', record:'บันทึกข้อมูล', registry:'ทะเบียน', audit:'ตรวจสอบคุณภาพ', observation:'สังเกต', qualitative:'เชิงคุณภาพ' };
   var STATUS = { draft:['ตั้งต้น (ร่าง)','bg-amber-100 text-amber-800'], review:['ส่งผู้ทรง','bg-violet-100 text-violet-800'], published:['ใช้จริง','bg-emerald-100 text-emerald-800'] };
@@ -473,9 +474,9 @@
     html+='<button onclick="window.print()" class="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium"><i data-lucide="printer" class="w-4 h-4"></i> พิมพ์/บันทึก PDF</button></div>';
     if(role==='expert') html+='<div id="live-score" class="no-print sticky top-2 z-20 mb-3 px-4 py-2.5 rounded-xl bg-white/90 backdrop-blur border border-violet-200 text-sm text-slate-700 shadow-soft"></div>';
 
-    if(role==='expert' && m.status==='draft')
+    if(!LOCKED && role==='expert' && m.status==='draft')
       html+='<div class="no-print bg-amber-50 border border-amber-200 rounded-xl p-3 mb-3 text-xs text-amber-800 flex items-center justify-between gap-2 flex-wrap"><span>เครื่องมือยังเป็นฉบับร่าง — ควร freeze เป็นฉบับส่งผู้ทรงก่อน</span><button onclick="doFreeze(\''+m.instrument_id+'\',\'sendToReview\')" class="px-3 py-1 rounded bg-violet-600 text-white font-semibold">ส่งให้ผู้ทรง (freeze)</button></div>';
-    if(role==='respondent' && m.status!=='published')
+    if(!LOCKED && role==='respondent' && m.status!=='published')
       html+='<div class="no-print bg-amber-50 border border-amber-200 rounded-xl p-3 mb-3 text-xs text-amber-800 flex items-center justify-between gap-2 flex-wrap"><span>ยังไม่ใช่ฉบับใช้จริง — ควรเผยแพร่ก่อนเก็บข้อมูลกลุ่มตัวอย่าง</span><button onclick="doFreeze(\''+m.instrument_id+'\',\'publish\')" class="px-3 py-1 rounded bg-emerald-600 text-white font-semibold">เผยแพร่ใช้จริง</button></div>';
 
     // ===== กระดาษคำตอบ =====
@@ -679,17 +680,26 @@
   }
   function copyUrl(){ var i=document.getElementById('dp-url'); i.select(); try{document.execCommand('copy');}catch(e){} toast('คัดลอกลิงก์แล้ว',true); }
 
+  // โหมดล็อกสำหรับลิงก์แชร์: ซ่อนเมนูด้านข้าง/ภาพรวม/ปุ่มจัดการระบบ เหลือเฉพาะงานของผู้รับลิงก์
+  function lockSharedMode(){
+    LOCKED=true;
+    ['sidebar','btn-menu','btn-refresh'].forEach(function(idn){ var el=document.getElementById(idn); if(el) el.style.display='none'; });
+    document.getElementById('page-subtitle').classList.add('hidden');
+    document.body.classList.add('locked');
+  }
+
   function handleDeepLink(){
     var p=new URLSearchParams(location.search);
     var exp=p.get('expert')||'', id=p.get('open'), role=p.get('role')||'respondent', grp=p.get('group')||'';
     // ลิงก์ผู้ทรงแยกคน: ?role=expert&expert=<ชื่อ/รหัส>  (ไม่มี open = เปิดหน้ารวมการ์ด)
     if(role==='expert' && exp){
-      EXPERT_ID=exp;
+      EXPERT_ID=exp; lockSharedMode();
       if(id){ WORK_SEL=id; EXPERT_HUB=false; switchTab('ioc'); }
       else { EXPERT_HUB=true; switchTab('ioc'); }
       return true;
     }
     if(!id) return false;
+    lockSharedMode();
     WORK_SEL=id;
     switchTab(role==='expert'?'ioc':'tryout');
     if(grp) setTimeout(function(){ var g=document.getElementById('r-group'); if(g) g.value=grp; },900);
