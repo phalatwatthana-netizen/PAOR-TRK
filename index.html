@@ -194,10 +194,10 @@
   var STATUS = { draft:['ตั้งต้น (ร่าง)','bg-amber-100 text-amber-800'], review:['ส่งผู้ทรง','bg-violet-100 text-violet-800'], published:['ใช้จริง','bg-emerald-100 text-emerald-800'] };
   var NAV = [
     ['dashboard','ภาพรวมโครงการ PAOR','layout-dashboard','ติดตามเครื่องมือวิจัย การเก็บข้อมูล และผลวิเคราะห์'],
-    ['ioc','ประเมิน IOC & ปรับเครื่องมือ','clipboard-check','ผู้ทรงคุณวุฒิให้คะแนนความตรงเชิงเนื้อหา'],
+    ['ioc','ประเมินความตรง (CVI) & ปรับเครื่องมือ','clipboard-check','ผู้ทรงคุณวุฒิให้คะแนนความสอดคล้อง (I-CVI/S-CVI)'],
     ['tryout','เก็บข้อมูล (Try-out/ใช้จริง)','flask-conical','บันทึกคำตอบผู้ทรง/กลุ่มตัวอย่าง'],
     ['deploy','ลิงก์แยกกลุ่ม & QR','share-2','สร้างลิงก์เก็บข้อมูลแยกบทบาท-กลุ่ม'],
-    ['analytics','วิเคราะห์สถิติ & รายงานผล','bar-chart-3','IOC, Cronbach, ค่าเฉลี่ย/แปลผล'],
+    ['analytics','วิเคราะห์สถิติ & รายงานผล','bar-chart-3','CVI, Cronbach, kappa, ค่าเฉลี่ย/แปลผล'],
     ['sheets','เชื่อมต่อ Google Sheets','sheet','ตั้งค่า Web App URL และ setup']
   ];
 
@@ -320,7 +320,7 @@
 
   // ส่วนนำของเครื่องมือ: วัตถุประสงค์ / นิยามศัพท์ (จาก Interpretations scope=objective/definition)
   function frontOf(d){
-    var f={}; (d.interpretations||[]).forEach(function(r){ if(r.scope==='objective')f.objective=r.result; if(r.scope==='definition')f.definition=r.result; if(r.scope==='measure')f.measure=r.result; });
+    var f={}; (d.interpretations||[]).forEach(function(r){ if(r.scope==='objective')f.objective=r.result; if(r.scope==='definition')f.definition=r.result; if(r.scope==='measure')f.measure=r.result; if(r.scope==='maps')f.maps=r.result; });
     return f;
   }
   var SCALE_LEGEND={
@@ -352,10 +352,11 @@
 
     // ===== กระดาษคำตอบ =====
     html+='<div class="paper">';
-    var roleTag = role==='expert' ? 'แบบประเมินคุณภาพเครื่องมือโดยผู้ทรงคุณวุฒิ (IOC)' : (m.status==='published'?'ฉบับใช้จริง (เก็บข้อมูลกลุ่มตัวอย่าง)':'ฉบับทดลองใช้ (Try-out)');
+    var roleTag = role==='expert' ? 'แบบประเมินความตรงเชิงเนื้อหาโดยผู้ทรงคุณวุฒิ (CVI)' : (m.status==='published'?'ฉบับใช้จริง (เก็บข้อมูลกลุ่มตัวอย่าง)':'ฉบับทดลองใช้ (Try-out)');
     html+='<p class="doc-sub">โครงการวิจัยการพัฒนารูปแบบการเฝ้าระวังการติดเชื้อที่ตำแหน่งผ่าตัดเปลี่ยนข้อเข่าเทียมหลังจำหน่าย (TKR-SSI)</p>';
     html+='<h1 class="doc-title">'+esc(m.name)+'</h1>';
     html+='<p class="doc-sub">'+esc(roleTag)+' · รหัส '+esc(m.instrument_id)+' · ฉบับที่ '+esc(d.version)+' · '+(CAT_LABEL[m.category]||esc(m.category))+'</p>';
+    if(f.maps) html+='<p class="doc-sub" style="color:#0369a1">'+esc(f.maps)+'</p>';
     html+='<hr class="doc-rule">';
 
     // ----- ส่วนนำ (คำชี้แจง) -----
@@ -364,8 +365,8 @@
     if(f.definition) html+='<div class="blk"><h4>นิยามศัพท์ที่เกี่ยวข้อง</h4><div>'+esc(f.definition)+'</div></div>';
 
     if(role==='expert'){
-      html+='<div class="blk"><h4>คำชี้แจงสำหรับผู้ทรงคุณวุฒิ</h4><div>โปรดพิจารณาความสอดคล้องของข้อคำถามแต่ละข้อกับวัตถุประสงค์และนิยามข้างต้น แล้วให้คะแนนดัชนีความสอดคล้อง (IOC)</div></div>';
-      html+='<div class="legend blk"><b>เกณฑ์การให้คะแนน IOC:</b> +1 = แน่ใจว่าข้อคำถามวัดได้ตรงตามวัตถุประสงค์ · 0 = ไม่แน่ใจ · −1 = แน่ใจว่าไม่ตรง<br><b>เกณฑ์ผ่านรายข้อ:</b> ค่าดัชนี IOC ตั้งแต่ 0.50 ขึ้นไป (Rovinelli &amp; Hambleton)</div>';
+      html+='<div class="blk"><h4>คำชี้แจงสำหรับผู้ทรงคุณวุฒิ</h4><div>โปรดพิจารณาความสอดคล้องของข้อคำถามแต่ละข้อกับวัตถุประสงค์และนิยามข้างต้น แล้วให้คะแนนความสอดคล้องแบบมาตราส่วน 4 ระดับ</div></div>';
+      html+='<div class="legend blk"><b>เกณฑ์การให้คะแนน (มาตรา 4 ระดับ):</b> 4 = สอดคล้องมาก · 3 = สอดคล้อง ปรับเล็กน้อย · 2 = ต้องปรับมาก · 1 = ไม่สอดคล้อง (ข้อที่ได้ 3–4 นับว่า “สอดคล้อง”)<br><b>เกณฑ์ผ่าน:</b> I-CVI รายข้อ = 1.00 (ผู้ทรง 3 ท่านเห็นสอดคล้องครบ) และ S-CVI/Ave ทั้งฉบับ ≥ 0.90 (Polit &amp; Beck, 2006)</div>';
     } else {
       html+='<div class="blk"><h4>คำชี้แจงการตอบ</h4><div>โปรดตอบตามความเป็นจริงให้ครบทุกข้อที่เกี่ยวข้องกับท่าน แบบประกอบด้วย '+d.items.length+' ข้อ ใน '+groups.length+' ตอน</div></div>';
       if(f.measure) html+='<div class="legend blk"><b>การวัด:</b> '+esc(f.measure)+'</div>';
@@ -382,13 +383,13 @@
         if(it.domain && it.domain!==lastD){ html+='<div class="domain-title">• '+esc(it.domain)+'</div>'; lastD=it.domain; }
         html+='<div class="q"><div class="num">'+esc(it.item_no)+'.</div><div class="body"><div>'+esc(it.text)+'</div>';
         if(role==='respondent') html+=inputFor(it);
-        else html+='<div class="ioc-row">'+[['+1','+1'],['0','0'],['-1','−1']].map(function(v){ return '<label class="ioc-box"><input type="radio" name="ioc_'+esc(itemKey(it))+'" value="'+v[0]+'" data-ioc="'+esc(itemKey(it))+'" data-no="'+esc(it.item_no)+'"> '+v[1]+'</label>'; }).join('')+'<input placeholder="ข้อเสนอแนะ/ข้อควรปรับ" data-cmt="'+esc(itemKey(it))+'" class="ans-line academic" style="flex:1;min-width:160px"></div>';
+        else html+='<div class="ioc-row">'+[['4','4 สอดคล้องมาก'],['3','3 ปรับเล็กน้อย'],['2','2 ต้องปรับมาก'],['1','1 ไม่สอดคล้อง']].map(function(v){ return '<label class="ioc-box"><input type="radio" name="ioc_'+esc(itemKey(it))+'" value="'+v[0]+'" data-ioc="'+esc(itemKey(it))+'" data-no="'+esc(it.item_no)+'"> '+v[1]+'</label>'; }).join('')+'<input placeholder="ข้อเสนอแนะ/ข้อควรปรับ" data-cmt="'+esc(itemKey(it))+'" class="ans-line academic" style="flex:1;min-width:160px"></div>';
         html+='</div></div>';
       });
     });
     html+='</div>'; // .paper
 
-    if(role==='expert') html+='<button onclick="submitExpert(\''+m.instrument_id+'\','+d.version+')" class="no-print w-full mt-4 py-2.5 rounded-xl bg-violet-600 text-white font-semibold hover:bg-violet-700">ส่งคะแนน IOC</button>';
+    if(role==='expert') html+='<button onclick="submitExpert(\''+m.instrument_id+'\','+d.version+')" class="no-print w-full mt-4 py-2.5 rounded-xl bg-violet-600 text-white font-semibold hover:bg-violet-700">ส่งคะแนนความตรง (CVI)</button>';
     else html+='<button onclick="submitRespondent(\''+m.instrument_id+'\','+d.version+')" class="no-print w-full mt-4 py-2.5 rounded-xl hero-gradient text-white font-semibold">บันทึกคำตอบ</button>';
     panel.innerHTML=html;
   }
@@ -405,12 +406,12 @@
   function submitExpert(id,version){
     var expert=(document.getElementById('expert-id')||{}).value||''; if(!expert){ toast('กรุณาระบุรหัส/ชื่อผู้ทรง',false); return; }
     var byKey={};
-    document.querySelectorAll('[data-ioc]').forEach(function(el){ if(el.checked){ var k=el.getAttribute('data-ioc'); byKey[k]={item_no:el.getAttribute('data-no'),ioc_score:el.value}; } });
+    document.querySelectorAll('[data-ioc]').forEach(function(el){ if(el.checked){ var k=el.getAttribute('data-ioc'); byKey[k]={item_no:el.getAttribute('data-no'),cvi_rating:el.value}; } });
     document.querySelectorAll('[data-cmt]').forEach(function(el){ var k=el.getAttribute('data-cmt'); if(byKey[k]) byKey[k].comment=el.value; });
     var reviews=Object.keys(byKey).map(function(k){return byKey[k];});
     if(!reviews.length){ toast('ยังไม่ได้ให้คะแนน',false); return; }
     apiPost({action:'submitReview',instrument_id:id,version:version,expert_id:expert,reviews:reviews})
-    .then(function(res){ var ok=res.status==='ok'; toast(ok?'ส่ง IOC แล้ว ✓ ('+res.data.count+' ข้อ)':'ผิดพลาด: '+(res.message||''),ok); })
+    .then(function(res){ var ok=res.status==='ok'; toast(ok?'ส่งคะแนนความตรงแล้ว ✓ ('+res.data.count+' ข้อ)':'ผิดพลาด: '+(res.message||''),ok); })
     .catch(function(e){ toast('ส่งไม่สำเร็จ: '+e.message,false); });
   }
 
@@ -426,20 +427,59 @@
       if(res.status!=='ok') throw new Error(res.message);
       var a=res.data, h='';
       h+='<div class="glass-card rounded-2xl border border-sky-100 p-4 mb-3"><h3 class="font-bold text-slate-800">'+esc(d.meta.name)+'</h3><p class="text-xs text-slate-500">'+esc(d.meta.instrument_id)+' · v'+a.version+' · '+(CAT_LABEL[a.category]||a.category)+'</p></div>';
-      h+='<div class="glass-card rounded-2xl border border-sky-100 p-4 mb-3"><h4 class="font-bold text-sm text-slate-700 mb-2">ความตรงเชิงเนื้อหา (IOC)</h4>';
-      if(a.ioc && a.ioc.total_items){
-        h+='<p class="text-sm mb-2">ผ่านเกณฑ์ <b>'+a.ioc.pass_count+'/'+a.ioc.total_items+'</b> ข้อ · ค่าเฉลี่ยรวม <b>'+a.ioc.overall+'</b></p><div class="overflow-x-auto"><table class="text-xs w-full"><tr class="text-left text-slate-400"><th class="py-1">ข้อ</th><th>IOC</th><th>ผู้ทรง</th><th>ผ่าน</th></tr>'
-          +a.ioc.items.map(function(i){return '<tr class="border-t border-slate-50"><td class="py-1">'+i.item_no+'</td><td>'+i.ioc+'</td><td>'+i.n_experts+'</td><td>'+(i.pass?'✅':'❌')+'</td></tr>';}).join('')+'</table></div>';
-      } else h+='<p class="text-sm text-slate-400">ยังไม่มีข้อมูลผู้ทรง</p>';
+      // ความตรงเชิงเนื้อหา (CVI)
+      h+='<div class="glass-card rounded-2xl border border-sky-100 p-4 mb-3"><h4 class="font-bold text-sm text-slate-700 mb-2">ความตรงเชิงเนื้อหา (CVI) — ผู้ทรงคุณวุฒิ</h4>';
+      var c=a.cvi;
+      if(c && c.total_items){
+        var scviOk=c.scale_pass;
+        h+='<p class="text-sm mb-2">ผ่านเกณฑ์รายข้อ (I-CVI = '+c.item_threshold.toFixed(2)+') <b>'+c.pass_count+'/'+c.total_items+'</b> ข้อ · <b>S-CVI/Ave = '+(c.s_cvi_ave==null?'—':c.s_cvi_ave)+'</b> <span class="'+(scviOk?'text-emerald-600':'text-rose-600')+'">'+(scviOk?'ผ่าน ≥ 0.90':'ยังไม่ถึง 0.90')+'</span></p>'
+          +'<div class="overflow-x-auto"><table class="text-xs w-full"><tr class="text-left text-slate-400"><th class="py-1">ข้อ</th><th>I-CVI</th><th>สอดคล้อง/ผู้ทรง</th><th>ผ่าน</th></tr>'
+          +c.items.map(function(i){return '<tr class="border-t border-slate-50"><td class="py-1">'+i.item_no+'</td><td>'+(i.i_cvi==null?'—':i.i_cvi)+'</td><td>'+i.n_relevant+'/'+i.n_experts+'</td><td>'+(i.pass?'✅':'❌')+'</td></tr>';}).join('')+'</table></div>';
+      } else h+='<p class="text-sm text-slate-400">ยังไม่มีข้อมูลผู้ทรง (เกณฑ์: I-CVI รายข้อ = 1.00, S-CVI/Ave ≥ 0.90)</p>';
       h+='</div>';
-      h+='<div class="glass-card rounded-2xl border border-sky-100 p-4 mb-3"><h4 class="font-bold text-sm text-slate-700 mb-2">ข้อมูลที่เก็บได้</h4><p class="text-sm">จำนวนคำตอบ: <b>'+a.response_n+'</b></p>';
+
+      // ความเชื่อมั่น / ข้อมูลที่เก็บได้
+      h+='<div class="glass-card rounded-2xl border border-sky-100 p-4 mb-3"><h4 class="font-bold text-sm text-slate-700 mb-2">ความเชื่อมั่นและข้อมูลที่เก็บได้</h4><p class="text-sm">จำนวนคำตอบ: <b>'+a.response_n+'</b></p>';
       if(a.category==='rating'){
-        h+='<p class="text-sm mt-1">ค่าเฉลี่ยรวม <b>'+(a.overall_mean==null?'—':a.overall_mean)+'</b> → <b>'+(a.interpretation||'—')+'</b> · Cronbach α = <b>'+(a.cronbach_alpha==null?'—':a.cronbach_alpha)+'</b></p>';
+        h+='<p class="text-sm mt-1">ค่าเฉลี่ยรวม <b>'+(a.overall_mean==null?'—':a.overall_mean)+'</b> → <b>'+(a.interpretation||'—')+'</b> · Cronbach α = <b>'+(a.cronbach_alpha==null?'—':a.cronbach_alpha)+'</b> <span class="text-slate-400">(เกณฑ์ ≥ 0.70)</span></p>';
         if(a.item_stats && a.item_stats.length) h+='<div class="overflow-x-auto mt-2"><table class="text-xs w-full"><tr class="text-left text-slate-400"><th class="py-1">ข้อ</th><th>n</th><th>Mean</th><th>SD</th></tr>'+a.item_stats.map(function(s){return '<tr class="border-t border-slate-50"><td class="py-1">'+s.item_no+'</td><td>'+s.n+'</td><td>'+s.mean+'</td><td>'+s.sd+'</td></tr>';}).join('')+'</table></div>';
+      } else if(a.category==='screening'){
+        var k=a.kappa;
+        if(k) h+='<p class="text-sm mt-1">ความสอดคล้องระหว่างผู้ประเมิน (ผู้ป่วย vs พยาบาล): ร้อยละ <b>'+k.agree_pct+'</b> · Cohen’s kappa = <b>'+(k.kappa==null?'—':k.kappa)+'</b> <span class="'+(k.pass?'text-emerald-600':'text-rose-600')+'">'+(k.pass?'ผ่าน ≥ 0.60':'ยังไม่ถึง 0.60')+'</span> <span class="text-slate-400">(n='+k.n+' คู่)</span></p>';
+        else h+='<p class="text-sm text-slate-400 mt-1">ยังไม่มีข้อมูลคู่ try-out — ป้อนด้านล่างเพื่อคำนวณ kappa</p>';
+        h+='<div class="no-print mt-3 pt-3 border-t border-slate-100" id="kappa-entry"></div>';
       } else if(a.note) h+='<p class="text-xs text-slate-500 mt-1">'+esc(a.note)+'</p>';
       h+='</div>';
       panel.innerHTML=h;
+      if(a.category==='screening') renderKappaEntry(d);
     }).catch(function(e){ panel.innerHTML='<p class="text-sm text-rose-500">วิเคราะห์ไม่สำเร็จ: '+esc(e.message)+'</p>'; });
+  }
+
+  // ฟอร์มป้อนคู่ try-out (ผู้ป่วยตอบเอง vs พยาบาลประเมิน) สำหรับคำนวณ Cohen's kappa
+  function renderKappaEntry(d){
+    var host=document.getElementById('kappa-entry'); if(!host) return;
+    var det=DETAIL[d.meta.instrument_id];
+    var items=(det&&det.items||[]).filter(function(it){ return it.scale_type==='checkbox3'; });
+    if(!items.length){ host.innerHTML='<p class="text-xs text-slate-400">เครื่องมือนี้ไม่มีข้ออาการแบบ มี/ไม่มี</p>'; return; }
+    var h='<p class="text-xs font-semibold text-slate-600 mb-2">ป้อนคู่ try-out 1 ราย (เทียบคำตอบผู้ป่วยกับพยาบาลในวันเดียวกัน)</p>';
+    h+='<input id="kappa-case" placeholder="รหัสราย (เช่น T01)" class="px-3 py-1.5 rounded-lg border border-sky-200 text-xs mb-2">';
+    h+='<div class="overflow-x-auto"><table class="text-xs w-full"><tr class="text-left text-slate-400"><th class="py-1 pr-2">ข้ออาการ</th><th>ผู้ป่วย</th><th>พยาบาล</th></tr>';
+    items.forEach(function(it){ var k=esc(itemKey(it));
+      function sel(role){ return '<select data-kp="'+k+'" data-role="'+role+'" class="px-2 py-1 rounded border border-slate-200"><option value="">–</option><option value="มี">มี</option><option value="ไม่มี">ไม่มี</option></select>'; }
+      h+='<tr class="border-t border-slate-50"><td class="py-1 pr-2">'+esc(it.item_no)+'. '+esc(it.text)+'</td><td>'+sel('patient')+'</td><td>'+sel('nurse')+'</td></tr>';
+    });
+    h+='</table></div><button onclick="submitKappa(\''+d.meta.instrument_id+'\','+d.version+')" class="mt-2 px-4 py-2 rounded-xl bg-violet-600 text-white text-sm font-semibold">บันทึกคู่ & คำนวณ kappa</button>';
+    host.innerHTML=h;
+  }
+  function submitKappa(id,version){
+    var byKey={};
+    document.querySelectorAll('[data-kp]').forEach(function(el){ if(el.value===''){return;} var k=el.getAttribute('data-kp'); if(!byKey[k])byKey[k]={item_no:k.split('#')[1]}; byKey[k][el.getAttribute('data-role')]=el.value; });
+    var pairs=Object.keys(byKey).map(function(k){return byKey[k];}).filter(function(p){return p.patient!=null&&p.nurse!=null;});
+    if(!pairs.length){ toast('กรุณาเลือกทั้งผู้ป่วยและพยาบาลอย่างน้อย 1 ข้อ',false); return; }
+    var caseId=(document.getElementById('kappa-case')||{}).value||'';
+    apiPost({action:'submitKappaPair',instrument_id:id,version:version,case_id:caseId,pairs:pairs})
+    .then(function(res){ var ok=res.status==='ok'; toast(ok?'บันทึกคู่แล้ว ✓ ('+res.data.count+' ข้อ)':'ผิดพลาด: '+(res.message||''),ok); if(ok) switchTab('analytics'); })
+    .catch(function(e){ toast('ส่งไม่สำเร็จ: '+e.message,false); });
   }
 
   function renderDeploy(){
