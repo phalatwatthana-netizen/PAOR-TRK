@@ -69,6 +69,7 @@ function doPost(e) {
 
     switch (action) {
       case 'setup':           return _json({ status: 'ok', data: setup(body.seedDemo === true) });
+      case 'seedFrontMatter': return _json({ status: 'ok', data: seedFrontMatter() });
       case 'saveInstrument':  return _json({ status: 'ok', data: saveInstrument(body) });
       case 'saveItems':       return _json({ status: 'ok', data: saveItems(body) });
       case 'sendToReview':    return _json({ status: 'ok', data: freezeVersion(body.id, 'review', body.author, body.note) });

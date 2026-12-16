@@ -172,6 +172,11 @@
               <button onclick="runSetup()" class="px-4 py-2 rounded-xl bg-amber-100 text-amber-800 text-sm font-semibold hover:bg-amber-200">รัน setup (seed เครื่องมือจริง)</button>
               <span class="text-[11px] text-slate-400 ml-2">หรือกด runSetup ในตัว Apps Script editor</span>
             </div>
+            <div class="pt-2 border-t border-slate-100">
+              <p class="text-xs text-slate-500 mb-2">ถ้าชีตมีเครื่องมืออยู่แล้วแต่ส่วนนำ (วัตถุประสงค์/นิยาม) ยังว่าง — เติมย้อนหลังแบบปลอดภัย:</p>
+              <button onclick="runFrontMatter()" class="px-4 py-2 rounded-xl bg-sky-100 text-sky-800 text-sm font-semibold hover:bg-sky-200">เติมส่วนนำให้ชีตเดิม</button>
+              <span class="text-[11px] text-slate-400 ml-2">ไม่ลบข้อมูลเดิม รันซ้ำได้</span>
+            </div>
           </div>
         </section>
 
@@ -229,6 +234,7 @@
 
   function saveApi(){ API=document.getElementById('api').value.trim(); localStorage.setItem('paor_api',API); toast('บันทึก URL แล้ว',true); loadInstruments(true); }
   function runSetup(){ toast('กำลังสร้างชีต...',true); apiPost({action:'setup',seedDemo:true}).then(function(res){ if(res.status==='ok'){ toast('สร้างชีตสำเร็จ: '+(res.data.seeded?'seed เครื่องมือแล้ว':'มีข้อมูลอยู่แล้ว'),true); loadInstruments(true); } else toast('ผิดพลาด: '+(res.message||''),false); }).catch(function(e){ toast('ไม่สำเร็จ: '+e.message,false); }); }
+  function runFrontMatter(){ toast('กำลังเติมส่วนนำ...',true); apiPost({action:'seedFrontMatter'}).then(function(res){ if(res.status==='ok'){ toast('เติมส่วนนำแล้ว '+res.data.addedRows+' แถว',true); if(WORK_SEL){ delete DETAIL[WORK_SEL]; } } else toast('ผิดพลาด: '+(res.message||''),false); }).catch(function(e){ toast('ไม่สำเร็จ: '+e.message,false); }); }
 
   function loadInstruments(notify){
     document.getElementById('sync-badge').textContent='กำลังโหลด...';

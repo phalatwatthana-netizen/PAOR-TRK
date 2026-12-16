@@ -44,6 +44,30 @@ function seedAll() {
   return defs.length;
 }
 
+/**
+ * เติม "ส่วนนำ" (วัตถุประสงค์/นิยามศัพท์) ให้ชีตที่ seed เครื่องมือไปแล้ว
+ * ปลอดภัย: เพิ่มเฉพาะแถวที่ยังไม่มี ไม่ลบ/ไม่แก้ข้อมูลเดิม และรันซ้ำได้
+ * วิธีใช้: กด Run ฟังก์ชันนี้ใน editor ครั้งเดียว
+ */
+function seedFrontMatter() {
+  var defs = _instrumentDefs();
+  var shInt = getSheet(SHEETS.INTERPRETATIONS);
+  var existing = readTable(SHEETS.INTERPRETATIONS);
+  function has(id, scope) {
+    return existing.some(function (r) { return r.instrument_id === id && r.scope === scope; });
+  }
+  var added = 0;
+  defs.forEach(function (d) {
+    if (!d.front) return;
+    if (d.front.objective && !has(d.id, 'objective'))  { shInt.appendRow([d.id, 'F1', 'objective', '', d.front.objective, '']); added++; }
+    if (d.front.definition && !has(d.id, 'definition')) { shInt.appendRow([d.id, 'F2', 'definition', '', d.front.definition, '']); added++; }
+    if (d.front.measure && !has(d.id, 'measure'))       { shInt.appendRow([d.id, 'F3', 'measure', '', d.front.measure, '']); added++; }
+  });
+  var result = { addedRows: added };
+  Logger.log(JSON.stringify(result));
+  return result;
+}
+
 function _instrumentDefs() {
   var YN3 = 'มี|ไม่มี|ไม่ทราบ';
   return [
