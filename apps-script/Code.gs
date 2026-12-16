@@ -85,6 +85,8 @@ function doPost(e) {
       case 'seedFrontMatter': return _json({ status: 'ok', data: seedFrontMatter() });
       case 'saveInstrument':  return _json({ status: 'ok', data: saveInstrument(body) });
       case 'saveItems':       return _json({ status: 'ok', data: saveItems(body) });
+      case 'saveFront':       return _json({ status: 'ok', data: saveInstrumentFront(body) });
+      case 'saveGlossary':    return _json({ status: 'ok', data: saveGlossary(body) });
       case 'sendToReview':    return _json({ status: 'ok', data: freezeVersion(body.id, 'review', body.author, body.note) });
       case 'publish':         return _json({ status: 'ok', data: freezeVersion(body.id, 'published', body.author, body.note) });
       case 'submitReview':    return _json({ status: 'ok', data: submitReview(body) });
@@ -245,6 +247,51 @@ function saveItems(body) {
   });
   _updateInstrument(id, { updated_at: new Date() });
   return { instrument_id: id, version: version, itemCount: (body.items || []).length };
+}
+
+/**
+ * แก้ไข "ส่วนนำ" ของเครื่องมือแบบไดนามิก: ข้อมูลเครื่องมือ (ชื่อ/ประเภท/ระยะ)
+ * และส่วนนำในชีต Interpretations (objective/definition/measure/maps/instruction/rights)
+ * body = { instrument_id, meta:{name,category,phase}, front:{scope:text,...} }
+ * เขียนทับเฉพาะ scope ที่ส่งมา — มีผลกับชีตและหน้าเว็บทันที
+ */
+var FRONT_RULE = { objective: 'F1', definition: 'F2', measure: 'F3', maps: 'F4', instruction: 'F5', rights: 'F6' };
+function saveInstrumentFront(body) {
+  var id = body.instrument_id;
+  if (!id) throw new Error('missing instrument_id');
+  _instrumentMeta(id); // ตรวจว่ามีเครื่องมือจริง
+
+  if (body.meta) {
+    saveInstrument({ instrument_id: id, name: body.meta.name, category: body.meta.category, phase: body.meta.phase });
+  }
+
+  var front = body.front || {};
+  var scopes = Object.keys(front);
+  if (scopes.length) {
+    var sheet = getSheet(SHEETS.INTERPRETATIONS);
+    var values = sheet.getDataRange().getValues();
+    var head = values[0];
+    var iId = head.indexOf('instrument_id'), iScope = head.indexOf('scope');
+    for (var i = values.length - 1; i >= 1; i--) {
+      if (values[i][iId] === id && scopes.indexOf(values[i][iScope]) >= 0) sheet.deleteRow(i + 1);
+    }
+    scopes.forEach(function (sc) {
+      var txt = front[sc];
+      if (txt != null && String(txt).trim() !== '') sheet.appendRow([id, FRONT_RULE[sc] || 'F', sc, '', txt, '']);
+    });
+  }
+  _updateInstrument(id, { updated_at: new Date() });
+  return { instrument_id: id, savedScopes: scopes };
+}
+
+/** แก้ไขอภิธานศัพท์ (Glossary) ทั้งชุด: body.rows = [{term, definition}, ...] */
+function saveGlossary(body) {
+  var sheet = getSheet(SHEETS.GLOSSARY);
+  var last = sheet.getLastRow();
+  if (last > 1) sheet.deleteRows(2, last - 1);
+  var rows = (body.rows || []).filter(function (r) { return (r.term || r.definition); });
+  rows.forEach(function (r, i) { sheet.appendRow([i + 1, r.term || '', r.definition || '']); });
+  return { count: rows.length };
 }
 
 /** freeze เวอร์ชัน draft ปัจจุบันเป็น review หรือ published (ล็อกไม่ให้แก้) */
