@@ -812,7 +812,7 @@
   }
 
   // ================= ตัวแก้ไขเครื่องมือแบบไดนามิก (ผู้วิจัย) =================
-  var ED={id:'',meta:null,items:[],front:{},gloss:[],reviews:null};
+  var ED={id:'',meta:null,items:[],front:{},gloss:[],reviews:null,cviPreview:false};
   var SCALE_TYPES=[['likert5','มาตร 5 ระดับ (Likert)'],['checkbox3','มี/ไม่มี/ไม่ทราบ'],['present4','พบ 4 ระดับ'],['choice','ตัวเลือก (คั่นด้วย |)'],['audit','ตรวจคุณภาพข้อมูล'],['number','ตัวเลข'],['date','วันที่'],['text','ข้อความยาว']];
   var FRONT_FIELDS=[['objective','วัตถุประสงค์ของเครื่องมือ'],['definition','นิยามศัพท์ที่เกี่ยวข้อง'],['measure','การวัด/มาตรวัด'],['maps','การแมปวัตถุประสงค์การวิจัย'],['instruction','คำชี้แจงการตอบ (กลุ่มตัวอย่าง)'],['rights','การพิทักษ์สิทธิ์']];
 
@@ -915,17 +915,34 @@
     try{ edSyncItems(); }catch(e){} // กันข้อความที่พิมพ์ค้างหายตอน re-render
     var sum=document.getElementById('ed-cvi-sum');
     var d=ED.reviews;
-    ED.cviExperts=[]; ED.cviByItem={}; ED.cviIcvi={};
+    ED.cviExperts=[]; ED.cviByItem={}; ED.cviIcvi={}; ED.cviIsPreview=false;
     if(d && !d._err){
       var rows=d.reviews||[];
       rows.forEach(function(r){ var e=String(r.expert_id||''); if(e&&ED.cviExperts.indexOf(e)<0) ED.cviExperts.push(e); });
       rows.forEach(function(r){ var k=String(r.item_no); if(!ED.cviByItem[k]) ED.cviByItem[k]={rate:{},cmt:{}}; ED.cviByItem[k].rate[String(r.expert_id||'')]=r.cvi_rating; if(String(r.comment||'').trim()) ED.cviByItem[k].cmt[String(r.expert_id||'')]=r.comment; });
       (((d.cvi||{}).items)||[]).forEach(function(i){ ED.cviIcvi[String(i.item_no)]=i; });
     }
+    // ยังไม่มีคะแนนจริง + เปิดดูตัวอย่าง → สร้างข้อมูลตัวอย่างให้เห็นรูปแบบ (มีทั้งข้อผ่าน/ไม่ผ่าน/ข้อเสนอแนะ)
+    var hasReal = !!(d && !d._err && (d.reviews||[]).length);
+    if(!hasReal && ED.cviPreview){
+      ED.cviIsPreview=true;
+      ED.cviExperts=['ex1','ex2','ex3'];
+      ED.items.forEach(function(it,idx){
+        var k=String(it.item_no); var fail=(idx%3===1);
+        ED.cviByItem[k]={ rate: fail?{ex1:2,ex2:1,ex3:4}:{ex1:4,ex2:3,ex3:4}, cmt: fail?{ex1:'ตัวอย่าง: ข้อนี้ควรปรับถ้อยคำให้ชัดเจนขึ้น'}:{} };
+        ED.cviIcvi[k]={ i_cvi: fail?0.667:1, pass: !fail };
+      });
+    }
     if(sum){
+      var btn = hasReal ? '' : '<button onclick="edTogglePreview()" class="px-2.5 py-1 rounded-lg bg-violet-100 text-violet-700 text-xs font-semibold hover:bg-violet-200">'+(ED.cviPreview?'<i data-lucide="eye-off" class="w-3.5 h-3.5 inline"></i> ซ่อนตัวอย่าง':'<i data-lucide="eye" class="w-3.5 h-3.5 inline"></i> ดูตัวอย่างรูปแบบ')+'</button>';
       if(!d){ sum.innerHTML='<p class="text-xs text-slate-400">กำลังโหลดผลประเมิน...</p>'; }
-      else if(d._err){ sum.innerHTML='<p class="text-xs text-rose-500">โหลดผลประเมินไม่สำเร็จ — กด “รีเฟรชคะแนน”</p>'; }
-      else if(!(d.reviews||[]).length){ sum.innerHTML='<p class="text-xs text-slate-400">ยังไม่มีผลการประเมินจากผู้ทรงคุณวุฒิในเวอร์ชันนี้ — เมื่อผู้ทรงส่งคะแนนจะแสดงใต้แต่ละข้อ</p>'; }
+      else if(d._err){ sum.innerHTML='<div class="flex items-center gap-2 flex-wrap"><span class="text-xs text-rose-500">โหลดผลประเมินไม่สำเร็จ — กด “รีเฟรชคะแนน”</span>'+btn+'</div>'; }
+      else if(!hasReal){
+        var note = ED.cviIsPreview
+          ? '<span class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-100 text-amber-700"><i data-lucide="eye" class="w-3.5 h-3.5 inline"></i> กำลังแสดง “ตัวอย่างรูปแบบ” — ยังไม่ใช่คะแนนจริง</span>'
+          : '<span class="text-xs text-slate-400">ยังไม่มีผลการประเมินจากผู้ทรงคุณวุฒิในเวอร์ชันนี้ — เมื่อผู้ทรงส่งคะแนนจะแสดงใต้แต่ละข้อ</span>';
+        sum.innerHTML='<div class="flex items-center gap-2 flex-wrap">'+note+btn+'</div>';
+      }
       else {
         var cvi=d.cvi||{}; var scvi=cvi.s_cvi_ave, scvPass=cvi.scale_pass;
         sum.innerHTML='<div class="flex flex-wrap gap-2">'
@@ -937,6 +954,8 @@
     edRenderItems();
     icons();
   }
+  // สลับโหมดดูตัวอย่างรูปแบบ CVI (เฉพาะตอนยังไม่มีคะแนนจริง)
+  function edTogglePreview(){ ED.cviPreview=!ED.cviPreview; edRenderCVI(); icons(); }
 
   // บล็อกผล CVI ของข้อหนึ่ง (รายคน + I-CVI + ข้อเสนอแนะ) แสดงใต้ข้อนั้น
   function edItemCVI(itemNo){
@@ -947,7 +966,8 @@
     var icviBadge= ic ? '<span class="px-2 py-0.5 rounded-full text-[11px] font-bold '+(ic.pass?'bg-emerald-100 text-emerald-700':'bg-rose-100 text-rose-700')+'">I-CVI '+(ic.i_cvi==null?'—':ic.i_cvi)+(ic.pass?' ✓ ผ่าน':' ✗ ไม่ผ่าน')+'</span>' : '';
     var ck=Object.keys(rec.cmt||{});
     var cmts=ck.length? '<div class="mt-1.5 space-y-1">'+ck.map(function(e){ var i=exps.indexOf(e); return '<div class="text-[11px] text-slate-600 pl-2 border-l-2 border-violet-200"><span class="font-semibold text-violet-700">ข้อเสนอแนะ คน'+(i+1)+':</span> '+esc(rec.cmt[e])+'</div>'; }).join('')+'</div>' : '';
-    return '<div class="mt-2 pt-2 border-t border-dashed border-violet-200"><div class="flex items-center gap-3 flex-wrap">'+icviBadge+'<span class="flex items-center gap-2 flex-wrap">'+chips+'</span></div>'+cmts+'</div>';
+    var pv=ED.cviIsPreview?'<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 text-[10px] font-bold">ตัวอย่าง</span>':'';
+    return '<div class="mt-2 pt-2 border-t border-dashed border-violet-200"><div class="flex items-center gap-2 flex-wrap">'+pv+icviBadge+'<span class="flex items-center gap-2 flex-wrap">'+chips+'</span></div>'+cmts+'</div>';
   }
 
   function edRenderItems(){
