@@ -15,7 +15,9 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     env:
-      DEPLOYMENT_ID: ${{ secrets.DEPLOYMENT_ID }}
+      # Web App deployment ID (stable /exec URL). ค่านี้เป็นสาธารณะ (อยู่ใน URL /exec อยู่แล้ว)
+      # ใช้ Secret ถ้าตั้งไว้ ไม่งั้น fallback เป็น ID ของ deployment ปัจจุบัน
+      DEPLOYMENT_ID: ${{ secrets.DEPLOYMENT_ID || 'AKfycbzFa3Rbfuzuny-ZZOk_-Cg6jhq4YLgJjHlXjr2ihstQGICeVjPd94KyBmCdgJ0Uo4v0NA' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
