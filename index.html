@@ -874,17 +874,20 @@
       +'</div>'
       +FRONT_FIELDS.map(function(f){ return '<label class="block text-sm mb-2"><span class="text-xs text-slate-500">'+f[1]+'</span><textarea id="ed-'+f[0]+'" rows="2" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 text-sm academic">'+esc(ED.front[f[0]]||'')+'</textarea></label>'; }).join('')
       +'<button onclick="edSaveFront()" class="mt-1 px-4 py-2 rounded-xl bg-sky-600 text-white text-sm font-semibold hover:bg-sky-700"><i data-lucide="save" class="w-4 h-4 inline"></i> บันทึกข้อมูล + ส่วนนำลงชีต</button></div>'
-      // ----- ผลการประเมินความตรง (CVI) จากผู้ทรงคุณวุฒิ -----
-      +'<div class="glass-card rounded-2xl border border-violet-100 p-4 mb-3"><div class="flex items-center justify-between flex-wrap gap-2 mb-1"><h3 class="font-bold text-slate-800"><i data-lucide="clipboard-check" class="w-4 h-4 inline text-violet-600"></i> ผลประเมินความตรงเชิงเนื้อหา (CVI) รายคน · รายข้อ · รวม</h3>'
-      +'<button onclick="edLoadCVI()" class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 text-xs font-semibold hover:bg-slate-200"><i data-lucide="refresh-cw" class="w-3.5 h-3.5 inline"></i> รีเฟรช</button></div>'
-      +'<p class="text-[11px] text-slate-500 mb-2">คะแนน I-CVI รายข้อ · S-CVI/Ave ทั้งฉบับ · ข้อเสนอแนะรายคน (ของเวอร์ชัน v'+esc(m.current_version)+' ที่ส่งผู้ทรง) — ใช้ประกอบการแก้ไขด้านล่าง เมื่อบันทึกข้อคำถามแก้ไขระบบจะสร้างเวอร์ชันใหม่ ดราฟ/ผลเดิมยังอยู่ครบ</p>'
-      +'<div id="ed-cvi"><p class="text-xs text-slate-400 py-2">กำลังโหลดผลประเมิน...</p></div></div>'
-      // ----- ข้อคำถาม -----
-      +'<div class="glass-card rounded-2xl border border-sky-100 p-4 mb-3"><div class="flex items-center justify-between flex-wrap gap-2 mb-2"><h3 class="font-bold text-slate-800">ข้อคำถาม</h3>'
+      // ----- ข้อคำถาม (ซ้าย) + ผล CVI (ขวา) เรียงเป็น 2 คอลัมน์ -----
+      +'<div class="grid lg:grid-cols-2 gap-3 mb-3 items-start">'
+      // ----- ข้อคำถาม (คอลัมน์ซ้าย) -----
+      +'<div class="glass-card rounded-2xl border border-sky-100 p-4"><div class="flex items-center justify-between flex-wrap gap-2 mb-2"><h3 class="font-bold text-slate-800">ข้อคำถาม</h3>'
       +'<span class="text-xs text-slate-500">แก้ไขได้ทุกข้อ · บันทึกแล้วหากเครื่องมือถูก freeze ระบบจะสร้างเวอร์ชันใหม่ให้อัตโนมัติ</span></div>'
       +'<div id="ed-items"></div>'
       +'<div class="flex gap-2 flex-wrap mt-2"><button onclick="edAddItem()" class="px-3 py-2 rounded-xl bg-slate-100 text-slate-700 text-sm font-semibold"><i data-lucide="plus" class="w-4 h-4 inline"></i> เพิ่มข้อ</button>'
       +'<button onclick="edSaveItems()" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700"><i data-lucide="save" class="w-4 h-4 inline"></i> บันทึกข้อคำถามลงชีต</button></div></div>'
+      // ----- ผลการประเมินความตรง (CVI) จากผู้ทรงคุณวุฒิ (คอลัมน์ขวา) -----
+      +'<div class="glass-card rounded-2xl border border-violet-100 p-4 lg:sticky lg:top-4"><div class="flex items-center justify-between flex-wrap gap-2 mb-1"><h3 class="font-bold text-slate-800"><i data-lucide="clipboard-check" class="w-4 h-4 inline text-violet-600"></i> ผลประเมินความตรงเชิงเนื้อหา (CVI) รายคน · รายข้อ · รวม</h3>'
+      +'<button onclick="edLoadCVI()" class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 text-xs font-semibold hover:bg-slate-200"><i data-lucide="refresh-cw" class="w-3.5 h-3.5 inline"></i> รีเฟรช</button></div>'
+      +'<p class="text-[11px] text-slate-500 mb-2">คะแนน I-CVI รายข้อ · S-CVI/Ave ทั้งฉบับ · ข้อเสนอแนะรายคน (ของเวอร์ชัน v'+esc(m.current_version)+' ที่ส่งผู้ทรง) — ดูคู่กับข้อคำถามทางซ้าย เมื่อบันทึกข้อคำถามแก้ไขระบบจะสร้างเวอร์ชันใหม่ ดราฟ/ผลเดิมยังอยู่ครบ</p>'
+      +'<div id="ed-cvi"><p class="text-xs text-slate-400 py-2">กำลังโหลดผลประเมิน...</p></div></div>'
+      +'</div>'
       // ----- Glossary -----
       +'<div class="glass-card rounded-2xl border border-sky-100 p-4"><div class="flex items-center justify-between flex-wrap gap-2 mb-2"><h3 class="font-bold text-slate-800">นิยามศัพท์เฉพาะ (Glossary — ใช้ร่วมทั้งโครงการ)</h3></div>'
       +'<div id="ed-gloss"><p class="text-xs text-slate-400">กำลังโหลด...</p></div>'
