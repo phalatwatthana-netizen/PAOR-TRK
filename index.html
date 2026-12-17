@@ -874,20 +874,14 @@
       +'</div>'
       +FRONT_FIELDS.map(function(f){ return '<label class="block text-sm mb-2"><span class="text-xs text-slate-500">'+f[1]+'</span><textarea id="ed-'+f[0]+'" rows="2" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 text-sm academic">'+esc(ED.front[f[0]]||'')+'</textarea></label>'; }).join('')
       +'<button onclick="edSaveFront()" class="mt-1 px-4 py-2 rounded-xl bg-sky-600 text-white text-sm font-semibold hover:bg-sky-700"><i data-lucide="save" class="w-4 h-4 inline"></i> บันทึกข้อมูล + ส่วนนำลงชีต</button></div>'
-      // ----- ข้อคำถาม (ซ้าย) + ผล CVI (ขวา) เรียงเป็น 2 คอลัมน์ -----
-      +'<div class="grid lg:grid-cols-2 gap-3 mb-3 items-start">'
-      // ----- ข้อคำถาม (คอลัมน์ซ้าย) -----
-      +'<div class="glass-card rounded-2xl border border-sky-100 p-4"><div class="flex items-center justify-between flex-wrap gap-2 mb-2"><h3 class="font-bold text-slate-800">ข้อคำถาม</h3>'
-      +'<span class="text-xs text-slate-500">แก้ไขได้ทุกข้อ · บันทึกแล้วหากเครื่องมือถูก freeze ระบบจะสร้างเวอร์ชันใหม่ให้อัตโนมัติ</span></div>'
+      // ----- ข้อคำถาม + ผล CVI ติดกับแต่ละข้อ (ข้อต่อข้อ) -----
+      +'<div class="glass-card rounded-2xl border border-sky-100 p-4 mb-3"><div class="flex items-center justify-between flex-wrap gap-2 mb-2"><h3 class="font-bold text-slate-800">ข้อคำถาม + ผลประเมิน CVI รายข้อ</h3>'
+      +'<button onclick="edLoadCVI()" class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 text-xs font-semibold hover:bg-slate-200"><i data-lucide="refresh-cw" class="w-3.5 h-3.5 inline"></i> รีเฟรชคะแนน</button></div>'
+      +'<p class="text-[11px] text-slate-500 mb-2">คะแนนผู้ทรง (รายคน) · I-CVI (รายข้อ) · ข้อเสนอแนะ แสดงใต้ข้อแต่ละข้อ (ของเวอร์ชัน v'+esc(m.current_version)+' ที่ส่งผู้ทรง) — แก้ไขข้อแล้วบันทึกจะสร้างเวอร์ชันใหม่ ดราฟ/ผลเดิมยังอยู่ครบ</p>'
+      +'<div id="ed-cvi-sum" class="mb-3"></div>'
       +'<div id="ed-items"></div>'
       +'<div class="flex gap-2 flex-wrap mt-2"><button onclick="edAddItem()" class="px-3 py-2 rounded-xl bg-slate-100 text-slate-700 text-sm font-semibold"><i data-lucide="plus" class="w-4 h-4 inline"></i> เพิ่มข้อ</button>'
       +'<button onclick="edSaveItems()" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700"><i data-lucide="save" class="w-4 h-4 inline"></i> บันทึกข้อคำถามลงชีต</button></div></div>'
-      // ----- ผลการประเมินความตรง (CVI) จากผู้ทรงคุณวุฒิ (คอลัมน์ขวา) -----
-      +'<div class="glass-card rounded-2xl border border-violet-100 p-4 lg:sticky lg:top-4"><div class="flex items-center justify-between flex-wrap gap-2 mb-1"><h3 class="font-bold text-slate-800"><i data-lucide="clipboard-check" class="w-4 h-4 inline text-violet-600"></i> ผลประเมินความตรงเชิงเนื้อหา (CVI) รายคน · รายข้อ · รวม</h3>'
-      +'<button onclick="edLoadCVI()" class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 text-xs font-semibold hover:bg-slate-200"><i data-lucide="refresh-cw" class="w-3.5 h-3.5 inline"></i> รีเฟรช</button></div>'
-      +'<p class="text-[11px] text-slate-500 mb-2">คะแนน I-CVI รายข้อ · S-CVI/Ave ทั้งฉบับ · ข้อเสนอแนะรายคน (ของเวอร์ชัน v'+esc(m.current_version)+' ที่ส่งผู้ทรง) — ดูคู่กับข้อคำถามทางซ้าย เมื่อบันทึกข้อคำถามแก้ไขระบบจะสร้างเวอร์ชันใหม่ ดราฟ/ผลเดิมยังอยู่ครบ</p>'
-      +'<div id="ed-cvi"><p class="text-xs text-slate-400 py-2">กำลังโหลดผลประเมิน...</p></div></div>'
-      +'</div>'
       // ----- Glossary -----
       +'<div class="glass-card rounded-2xl border border-sky-100 p-4"><div class="flex items-center justify-between flex-wrap gap-2 mb-2"><h3 class="font-bold text-slate-800">นิยามศัพท์เฉพาะ (Glossary — ใช้ร่วมทั้งโครงการ)</h3></div>'
       +'<div id="ed-gloss"><p class="text-xs text-slate-400">กำลังโหลด...</p></div>'
@@ -903,7 +897,7 @@
   // โหลดผลประเมินผู้ทรง (CVI) ของเวอร์ชันปัจจุบัน
   function edLoadCVI(){
     if(!ED.id||!ED.meta) return;
-    var el=document.getElementById('ed-cvi'); if(el) el.innerHTML='<p class="text-xs text-slate-400 py-2">กำลังโหลดผลประเมิน...</p>';
+    var el=document.getElementById('ed-cvi-sum'); if(el) el.innerHTML='<p class="text-xs text-slate-400">กำลังโหลดผลประเมิน...</p>';
     apiGet({action:'reviews',id:ED.id,version:ED.meta.current_version})
       .then(function(res){ ED.reviews=(res.status==='ok')?res.data:{reviews:[],cvi:null}; edRenderCVI(); icons(); })
       .catch(function(){ ED.reviews={reviews:[],cvi:null,_err:1}; edRenderCVI(); icons(); });
@@ -916,53 +910,44 @@
     return '<span class="inline-flex w-7 h-7 items-center justify-center rounded-lg border '+map[n][1]+' text-sm font-bold" title="คะแนน '+n+'">'+n+'</span>';
   }
 
+  // สร้าง lookup ผล CVI รายข้อ + แถบสรุปรวม แล้ว re-render ข้อให้โชว์คะแนนใต้แต่ละข้อ
   function edRenderCVI(){
-    var el=document.getElementById('ed-cvi'); if(!el) return;
+    try{ edSyncItems(); }catch(e){} // กันข้อความที่พิมพ์ค้างหายตอน re-render
+    var sum=document.getElementById('ed-cvi-sum');
     var d=ED.reviews;
-    if(!d){ el.innerHTML='<p class="text-xs text-slate-400 py-2">กำลังโหลดผลประเมิน...</p>'; return; }
-    if(d._err){ el.innerHTML='<p class="text-xs text-rose-500 py-2">โหลดผลประเมินไม่สำเร็จ — ลองกด “รีเฟรช” อีกครั้ง</p>'; return; }
-    var rows=d.reviews||[];
-    if(!rows.length){ el.innerHTML='<p class="text-xs text-slate-400 py-2">ยังไม่มีผลการประเมินจากผู้ทรงคุณวุฒิในเวอร์ชันนี้ — เมื่อผู้ทรงส่งคะแนนแล้วจะแสดงที่นี่</p>'; return; }
-    // ผู้ทรงตามลำดับที่พบ
-    var experts=[]; rows.forEach(function(r){ var e=String(r.expert_id||''); if(e&&experts.indexOf(e)<0) experts.push(e); });
-    // แมป item_no -> expert -> rating/comment
-    var byItem={}; rows.forEach(function(r){ var k=String(r.item_no); if(!byItem[k]) byItem[k]={rate:{},cmt:{}}; byItem[k].rate[String(r.expert_id||'')]=r.cvi_rating; if(String(r.comment||'').trim()) byItem[k].cmt[String(r.expert_id||'')]=r.comment; });
-    var cvi=d.cvi||{items:[]};
-    var icviOf={}; (cvi.items||[]).forEach(function(i){ icviOf[String(i.item_no)]=i; });
-    // ลำดับข้อ: ตาม cvi.items ถ้ามี ไม่งั้นตาม byItem
-    var order=(cvi.items&&cvi.items.length)?cvi.items.map(function(i){return String(i.item_no);}):Object.keys(byItem).sort(function(a,b){return Number(a)-Number(b);});
-    var textOf={}; ED.items.forEach(function(it){ textOf[String(it.item_no)]=it.text; });
-    // สรุปรวม
-    var scvi=cvi.s_cvi_ave, scvPass=cvi.scale_pass;
-    var head='<div class="flex flex-wrap gap-2 mb-3">'
-      +'<span class="px-3 py-1.5 rounded-xl text-xs font-semibold '+(scvPass?'bg-emerald-100 text-emerald-700':'bg-rose-100 text-rose-700')+'">S-CVI/Ave = '+(scvi==null?'—':scvi)+' '+(scvPass?'✓ ผ่าน':'✗ ต่ำกว่าเกณฑ์')+' (เกณฑ์ ≥ '+(cvi.scale_threshold!=null?cvi.scale_threshold:'0.90')+')</span>'
-      +'<span class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-violet-100 text-violet-700">ข้อผ่าน I-CVI '+(cvi.pass_count!=null?cvi.pass_count:'—')+'/'+(cvi.total_items!=null?cvi.total_items:order.length)+' ข้อ</span>'
-      +'<span class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-sky-100 text-sky-700">ผู้ทรง '+experts.length+' คน</span></div>';
-    // ตารางคะแนนรายคน/รายข้อ
-    var expHead=experts.map(function(e,i){ return '<th class="px-2 py-2 text-center font-semibold whitespace-nowrap" title="'+esc(e)+'">คน '+(i+1)+'</th>'; }).join('');
-    var body=order.map(function(k,idx){
-      var it=byItem[k]||{rate:{},cmt:{}}; var ic=icviOf[k];
-      var cells=experts.map(function(e){ return '<td class="px-2 py-2 text-center">'+edRateChip(it.rate[e])+'</td>'; }).join('');
-      var icviCell= ic ? '<span class="px-2 py-0.5 rounded-full text-[11px] font-bold '+(ic.pass?'bg-emerald-100 text-emerald-700':'bg-rose-100 text-rose-700')+'">'+(ic.i_cvi==null?'—':ic.i_cvi)+(ic.pass?' ✓':' ✗')+'</span>' : '<span class="text-slate-300">—</span>';
-      var qt=textOf[k]||''; var qs=qt.length>60?qt.slice(0,60)+'…':qt;
-      return '<tr class="border-t border-slate-100 '+(ic&&!ic.pass?'bg-rose-50/40':'')+'">'
-        +'<td class="px-2 py-2 align-top"><div class="flex gap-1.5"><span class="w-6 h-6 rounded-lg bg-slate-100 text-slate-600 text-[11px] font-bold flex items-center justify-center shrink-0">'+esc(k)+'</span><span class="text-[11px] text-slate-500 leading-tight academic">'+esc(qs)+'</span></div></td>'
-        +cells
-        +'<td class="px-2 py-2 text-center whitespace-nowrap">'+icviCell+'</td></tr>';
-    }).join('');
-    var table='<div class="overflow-x-auto rounded-xl border border-slate-100"><table class="w-full text-sm min-w-[480px]"><thead class="bg-slate-50 text-slate-600 text-xs"><tr>'
-      +'<th class="px-2 py-2 text-left font-semibold">ข้อ / คำถาม</th>'+expHead+'<th class="px-2 py-2 text-center font-semibold whitespace-nowrap">I-CVI</th></tr></thead><tbody>'+body+'</tbody></table></div>';
-    // ข้อเสนอแนะรายคน จัดกลุ่มตามข้อ
-    var cmtBlocks=order.map(function(k){
-      var it=byItem[k]||{cmt:{}}; var es=Object.keys(it.cmt); if(!es.length) return '';
-      var list=es.map(function(e){ var i=experts.indexOf(e); return '<div class="text-[12px] text-slate-600 pl-2 border-l-2 border-violet-200 mb-1"><span class="font-semibold text-violet-700">คน '+(i+1>0?i+1:'?')+':</span> '+esc(it.cmt[e])+'</div>'; }).join('');
-      return '<div class="mb-2"><div class="text-[11px] font-bold text-slate-500 mb-0.5">ข้อ '+esc(k)+'</div>'+list+'</div>';
-    }).filter(Boolean).join('');
-    var cmtSec=cmtBlocks
-      ? '<div class="mt-3"><h4 class="text-sm font-bold text-slate-700 mb-1"><i data-lucide="message-square-text" class="w-4 h-4 inline text-violet-600"></i> ข้อเสนอแนะจากผู้ทรงคุณวุฒิ</h4>'+cmtBlocks+'</div>'
-      : '<p class="text-[11px] text-slate-400 mt-2">— ไม่มีข้อเสนอแนะเพิ่มเติม —</p>';
-    el.innerHTML=head+table+cmtSec;
+    ED.cviExperts=[]; ED.cviByItem={}; ED.cviIcvi={};
+    if(d && !d._err){
+      var rows=d.reviews||[];
+      rows.forEach(function(r){ var e=String(r.expert_id||''); if(e&&ED.cviExperts.indexOf(e)<0) ED.cviExperts.push(e); });
+      rows.forEach(function(r){ var k=String(r.item_no); if(!ED.cviByItem[k]) ED.cviByItem[k]={rate:{},cmt:{}}; ED.cviByItem[k].rate[String(r.expert_id||'')]=r.cvi_rating; if(String(r.comment||'').trim()) ED.cviByItem[k].cmt[String(r.expert_id||'')]=r.comment; });
+      (((d.cvi||{}).items)||[]).forEach(function(i){ ED.cviIcvi[String(i.item_no)]=i; });
+    }
+    if(sum){
+      if(!d){ sum.innerHTML='<p class="text-xs text-slate-400">กำลังโหลดผลประเมิน...</p>'; }
+      else if(d._err){ sum.innerHTML='<p class="text-xs text-rose-500">โหลดผลประเมินไม่สำเร็จ — กด “รีเฟรชคะแนน”</p>'; }
+      else if(!(d.reviews||[]).length){ sum.innerHTML='<p class="text-xs text-slate-400">ยังไม่มีผลการประเมินจากผู้ทรงคุณวุฒิในเวอร์ชันนี้ — เมื่อผู้ทรงส่งคะแนนจะแสดงใต้แต่ละข้อ</p>'; }
+      else {
+        var cvi=d.cvi||{}; var scvi=cvi.s_cvi_ave, scvPass=cvi.scale_pass;
+        sum.innerHTML='<div class="flex flex-wrap gap-2">'
+          +'<span class="px-3 py-1.5 rounded-xl text-xs font-semibold '+(scvPass?'bg-emerald-100 text-emerald-700':'bg-rose-100 text-rose-700')+'">S-CVI/Ave = '+(scvi==null?'—':scvi)+' '+(scvPass?'✓ ผ่าน':'✗ ต่ำกว่าเกณฑ์')+' (เกณฑ์ ≥ '+(cvi.scale_threshold!=null?cvi.scale_threshold:'0.90')+')</span>'
+          +'<span class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-violet-100 text-violet-700">ข้อผ่าน I-CVI '+(cvi.pass_count!=null?cvi.pass_count:'—')+'/'+(cvi.total_items!=null?cvi.total_items:'—')+' ข้อ</span>'
+          +'<span class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-sky-100 text-sky-700">ผู้ทรง '+ED.cviExperts.length+' คน</span></div>';
+      }
+    }
+    edRenderItems();
     icons();
+  }
+
+  // บล็อกผล CVI ของข้อหนึ่ง (รายคน + I-CVI + ข้อเสนอแนะ) แสดงใต้ข้อนั้น
+  function edItemCVI(itemNo){
+    var exps=ED.cviExperts||[]; if(!exps.length) return '';
+    var rec=(ED.cviByItem||{})[String(itemNo)]; var ic=(ED.cviIcvi||{})[String(itemNo)];
+    if(!rec){ return '<div class="mt-2 pt-2 border-t border-dashed border-violet-200 text-[11px] text-slate-400">ผล CVI: ยังไม่มีคะแนนสำหรับข้อนี้</div>'; }
+    var chips=exps.map(function(e,i){ return '<span class="inline-flex items-center gap-1"><span class="text-[11px] text-slate-400">คน'+(i+1)+'</span>'+edRateChip(rec.rate[e])+'</span>'; }).join('');
+    var icviBadge= ic ? '<span class="px-2 py-0.5 rounded-full text-[11px] font-bold '+(ic.pass?'bg-emerald-100 text-emerald-700':'bg-rose-100 text-rose-700')+'">I-CVI '+(ic.i_cvi==null?'—':ic.i_cvi)+(ic.pass?' ✓ ผ่าน':' ✗ ไม่ผ่าน')+'</span>' : '';
+    var ck=Object.keys(rec.cmt||{});
+    var cmts=ck.length? '<div class="mt-1.5 space-y-1">'+ck.map(function(e){ var i=exps.indexOf(e); return '<div class="text-[11px] text-slate-600 pl-2 border-l-2 border-violet-200"><span class="font-semibold text-violet-700">ข้อเสนอแนะ คน'+(i+1)+':</span> '+esc(rec.cmt[e])+'</div>'; }).join('')+'</div>' : '';
+    return '<div class="mt-2 pt-2 border-t border-dashed border-violet-200"><div class="flex items-center gap-3 flex-wrap">'+icviBadge+'<span class="flex items-center gap-2 flex-wrap">'+chips+'</span></div>'+cmts+'</div>';
   }
 
   function edRenderItems(){
@@ -970,7 +955,9 @@
     if(!ED.items.length){ el.innerHTML='<p class="text-sm text-slate-400 py-2">ยังไม่มีข้อ — กด “เพิ่มข้อ”</p>'; return; }
     el.innerHTML=ED.items.map(function(it,i){
       var sc=SCALE_TYPES.map(function(s){return '<option value="'+s[0]+'"'+(s[0]===it.scale_type?' selected':'')+'>'+s[1]+'</option>';}).join('');
-      return '<div class="border border-slate-200 rounded-xl p-3 mb-2 bg-white/60">'
+      var ic=(ED.cviIcvi||{})[String(it.item_no)];
+      var cardCls=ic?(ic.pass?'border-emerald-200 bg-emerald-50/20':'border-rose-200 bg-rose-50/30'):'border-slate-200 bg-white/60';
+      return '<div class="border '+cardCls+' rounded-xl p-3 mb-2">'
         +'<div class="flex gap-2 flex-wrap items-center mb-2"><span class="w-7 h-7 rounded-lg bg-sky-100 text-sky-700 text-xs font-bold flex items-center justify-center shrink-0">'+(i+1)+'</span>'
         +'<input value="'+esc(it.section)+'" data-ei="'+i+'" data-f="section" placeholder="ตอน/Section" class="px-2 py-1.5 rounded-lg border border-slate-200 text-sm w-36">'
         +'<input value="'+esc(it.item_no)+'" data-ei="'+i+'" data-f="item_no" placeholder="ข้อที่" class="px-2 py-1.5 rounded-lg border border-slate-200 text-sm w-20">'
@@ -981,7 +968,7 @@
         +'<button onclick="edDelItem('+i+')" class="p-1.5 rounded-lg hover:bg-rose-50 text-rose-500" title="ลบ"><i data-lucide="trash-2" class="w-4 h-4"></i></button></div>'
         +'<textarea data-ei="'+i+'" data-f="text" rows="2" placeholder="ข้อความคำถาม" class="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-sm academic">'+esc(it.text)+'</textarea>'
         +'<div class="flex gap-2 flex-wrap mt-2"><input value="'+esc(it.domain)+'" data-ei="'+i+'" data-f="domain" placeholder="ด้าน/Domain (ถ้ามี)" class="px-2 py-1.5 rounded-lg border border-slate-200 text-sm flex-1 min-w-[120px]">'
-        +'<input value="'+esc(it.options)+'" data-ei="'+i+'" data-f="options" placeholder="ตัวเลือก คั่นด้วย | (ถ้ามี)" class="px-2 py-1.5 rounded-lg border border-slate-200 text-sm flex-1 min-w-[120px]"></div></div>';
+        +'<input value="'+esc(it.options)+'" data-ei="'+i+'" data-f="options" placeholder="ตัวเลือก คั่นด้วย | (ถ้ามี)" class="px-2 py-1.5 rounded-lg border border-slate-200 text-sm flex-1 min-w-[120px]"></div>'+edItemCVI(it.item_no)+'</div>';
     }).join('');
     icons();
   }
