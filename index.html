@@ -836,7 +836,14 @@
     var m=ED.meta, p=document.getElementById('edit-panel'); if(!p) return;
     var sb=STATUS[m.status]||['—',''];
     var catOpts=Object.keys(CAT_LABEL).map(function(k){ return '<option value="'+k+'"'+(k===m.category?' selected':'')+'>'+CAT_LABEL[k]+'</option>'; }).join('');
+    // แถบสถานะ/การเผยแพร่ — ยกเลิกได้เพื่อแก้ไขแล้วเผยแพร่ใหม่
+    var statusActions = (m.status==='draft')
+      ? '<button onclick="edSetStatus(\'sendToReview\')" class="px-3 py-1.5 rounded-lg bg-violet-600 text-white text-xs font-semibold hover:bg-violet-700">ส่งให้ผู้ทรง (freeze)</button>'
+        +'<button onclick="edSetStatus(\'publish\')" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700">เผยแพร่ใช้จริง</button>'
+      : '<button onclick="edSetStatus(\'unfreeze\')" class="px-3 py-1.5 rounded-lg bg-amber-500 text-white text-xs font-semibold hover:bg-amber-600"><i data-lucide="unlock" class="w-3.5 h-3.5 inline"></i> ยกเลิก'+(m.status==='published'?'การเผยแพร่':'ส่งผู้ทรง')+' (กลับเป็นร่างเพื่อแก้ไข)</button>'
+        +(m.status==='review'?'<button onclick="edSetStatus(\'publish\')" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700">เผยแพร่ใช้จริง</button>':'');
     var html='<div class="glass-card rounded-2xl border border-sky-100 p-4 mb-3"><div class="flex items-center justify-between flex-wrap gap-2 mb-3"><h3 class="font-bold text-slate-800">ข้อมูลเครื่องมือ & ส่วนนำ</h3><span class="text-[11px] px-2 py-0.5 rounded-full '+sb[1]+'">'+sb[0]+' v'+esc(m.current_version)+'</span></div>'
+      +'<div class="flex gap-2 flex-wrap mb-3 pb-3 border-b border-slate-100">'+statusActions+'</div>'
       +'<div class="grid sm:grid-cols-2 gap-3 mb-3">'
       +'<label class="text-sm"><span class="text-xs text-slate-500">ชื่อเครื่องมือ</span><input id="ed-name" value="'+esc(m.name)+'" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 text-sm"></label>'
       +'<label class="text-sm"><span class="text-xs text-slate-500">ประเภท</span><select id="ed-cat" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 text-sm">'+catOpts+'</select></label>'
@@ -896,6 +903,15 @@
     .then(function(res){ if(res.status!=='ok') throw new Error(res.message||''); delete DETAIL[ED.id]; toast('บันทึกข้อคำถามแล้ว ✓ ('+res.data.itemCount+' ข้อ, v'+res.data.version+')',true); loadInstruments().then(function(){ renderEditor(); }); })
     .catch(function(e){ toast('บันทึกไม่สำเร็จ: '+e.message,false); });
   }
+  function edSetStatus(action){
+    var labels={sendToReview:'ส่งให้ผู้ทรง',publish:'เผยแพร่ใช้จริง',unfreeze:'ยกเลิก (กลับเป็นร่าง)'};
+    if(action==='unfreeze' && !confirm('ยกเลิกสถานะปัจจุบันกลับเป็น “ร่าง” เพื่อแก้ไข?\nเวอร์ชันเดิม v'+(ED.meta?ED.meta.current_version:'')+' จะปลดล็อกให้แก้ไขได้ แล้วค่อยเผยแพร่ใหม่')) return;
+    toast('กำลัง'+labels[action]+'...',true);
+    apiPost({action:action,id:ED.id,note:labels[action]+' (จากตัวแก้ไข)'})
+    .then(function(res){ if(res.status!=='ok') throw new Error(res.message||''); delete DETAIL[ED.id]; toast(labels[action]+'แล้ว ✓',true); loadInstruments().then(function(){ renderEditor(); }); })
+    .catch(function(e){ toast('ไม่สำเร็จ: '+e.message,false); });
+  }
+
   function edSaveFront(){
     var meta={name:(document.getElementById('ed-name')||{}).value||'',category:(document.getElementById('ed-cat')||{}).value||'',phase:(document.getElementById('ed-phase')||{}).value||''};
     var front={}; FRONT_FIELDS.forEach(function(f){ var el=document.getElementById('ed-'+f[0]); if(el) front[f[0]]=el.value; });

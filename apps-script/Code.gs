@@ -89,6 +89,7 @@ function doPost(e) {
       case 'saveGlossary':    return _json({ status: 'ok', data: saveGlossary(body) });
       case 'sendToReview':    return _json({ status: 'ok', data: freezeVersion(body.id, 'review', body.author, body.note) });
       case 'publish':         return _json({ status: 'ok', data: freezeVersion(body.id, 'published', body.author, body.note) });
+      case 'unfreeze':        return _json({ status: 'ok', data: unfreezeVersion(body.id, body.author, body.note) });
       case 'submitReview':    return _json({ status: 'ok', data: submitReview(body) });
       case 'submitResponse':  return _json({ status: 'ok', data: submitResponse(body) });
       case 'submitKappaPair': return _json({ status: 'ok', data: submitKappaPair(body) });
@@ -302,6 +303,15 @@ function freezeVersion(id, newStatus, author, note) {
   // อัปเดตสถานะใน Versions row ของเวอร์ชันปัจจุบัน
   _updateVersionStatus(id, meta.current_version, newStatus, author, note);
   return { instrument_id: id, version: meta.current_version, status: newStatus };
+}
+
+/** ยกเลิกการเผยแพร่/ส่งผู้ทรง: ปลดล็อกเวอร์ชันปัจจุบันกลับเป็น draft เพื่อแก้ไขแล้วเผยแพร่ใหม่ */
+function unfreezeVersion(id, author, note) {
+  if (!id) throw new Error('missing id');
+  var meta = _instrumentMeta(id);
+  _updateInstrument(id, { status: 'draft' });
+  _updateVersionStatus(id, meta.current_version, 'draft', author, note || 'ยกเลิกการเผยแพร่เพื่อแก้ไข');
+  return { instrument_id: id, version: meta.current_version, status: 'draft' };
 }
 
 /** บันทึกคำตอบผู้ทรง: body.reviews = [{item_no, cvi_rating(1-4), comment}] */
