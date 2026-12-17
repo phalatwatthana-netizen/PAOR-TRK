@@ -816,15 +816,36 @@
   var SCALE_TYPES=[['likert5','มาตร 5 ระดับ (Likert)'],['checkbox3','มี/ไม่มี/ไม่ทราบ'],['present4','พบ 4 ระดับ'],['choice','ตัวเลือก (คั่นด้วย |)'],['audit','ตรวจคุณภาพข้อมูล'],['number','ตัวเลข'],['date','วันที่'],['text','ข้อความยาว']];
   var FRONT_FIELDS=[['objective','วัตถุประสงค์ของเครื่องมือ'],['definition','นิยามศัพท์ที่เกี่ยวข้อง'],['measure','การวัด/มาตรวัด'],['maps','การแมปวัตถุประสงค์การวิจัย'],['instruction','คำชี้แจงการตอบ (กลุ่มตัวอย่าง)'],['rights','การพิทักษ์สิทธิ์']];
 
+  // หน้าแรกของเมนูแก้ไข: การ์ดเลือกเครื่องมือ
   function renderEditor(){
     var host=document.getElementById('tab-edit');
-    if(!INSTRUMENTS.length){ host.innerHTML=picker('edit')+'<p class="text-sm text-slate-400 mt-3">ยังไม่มีเครื่องมือ — รัน setup ก่อน</p>'; return; }
-    if(!WORK_SEL) WORK_SEL=INSTRUMENTS[0].instrument_id;
-    host.innerHTML=picker('edit')+'<div id="edit-panel" class="mt-1"><p class="text-sm text-slate-400">กำลังโหลด...</p></div>';
-    apiGet({action:'instrument',id:WORK_SEL}).then(function(res){
+    if(!INSTRUMENTS.length){ host.innerHTML='<p class="text-sm text-slate-400">ยังไม่มีเครื่องมือ — ไปที่ "เชื่อมต่อ Google Sheets" แล้วรัน setup</p>'; return; }
+    host.innerHTML='<div class="mb-3"><h3 class="font-bold text-slate-800">เลือกเครื่องมือที่ต้องการแก้ไข</h3><p class="text-xs text-slate-500">คลิกการ์ดเพื่อแก้ไขข้อมูล ส่วนนำ ข้อคำถาม และสถานะการเผยแพร่</p></div>'
+      +'<div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">'+INSTRUMENTS.map(function(it,i){
+        var sb=STATUS[it.status]||['—','bg-slate-100 text-slate-600'];
+        return '<button onclick="edOpen(\''+it.instrument_id+'\')" class="group text-left glass-card rounded-2xl border border-slate-100 overflow-hidden hover:shadow-glow hover:-translate-y-0.5 transition-all">'
+          +'<div class="h-1.5" style="background:linear-gradient(90deg,#6d28d9,#06b6d4)"></div>'
+          +'<div class="p-4"><div class="flex items-center justify-between mb-2">'
+          +'<span class="w-9 h-9 rounded-xl flex items-center justify-center text-white text-sm font-bold shrink-0" style="background:linear-gradient(135deg,#6d28d9,#0369a1)">'+(i+1)+'</span>'
+          +'<span class="text-[11px] px-2 py-0.5 rounded-full '+sb[1]+'">'+sb[0]+' v'+esc(it.current_version)+'</span></div>'
+          +'<div class="font-semibold text-sm text-slate-800 leading-snug mb-1 group-hover:text-violet-700 transition-colors">'+esc(it.name)+'</div>'
+          +'<div class="text-[11px] font-mono text-slate-400 mb-2">'+esc(it.instrument_id)+'</div>'
+          +'<div class="flex items-center justify-between"><span class="text-[11px] px-2 py-0.5 rounded-full bg-sky-50 text-sky-700">'+(CAT_LABEL[it.category]||esc(it.category))+'</span>'
+          +'<span class="text-[11px] text-slate-300 group-hover:text-violet-500 transition-colors inline-flex items-center gap-0.5">แก้ไข <i data-lucide="pencil" class="w-3 h-3"></i></span></div></div></button>';
+      }).join('')+'</div>';
+    icons();
+  }
+
+  // เปิดเครื่องมือหนึ่งเข้าสู่หน้าแก้ไข
+  function edOpen(id){
+    WORK_SEL=id;
+    var host=document.getElementById('tab-edit');
+    host.innerHTML='<button onclick="renderEditor()" class="mb-3 px-3 py-2 rounded-xl bg-violet-100 text-violet-800 text-sm font-semibold hover:bg-violet-200"><i data-lucide="arrow-left" class="w-4 h-4 inline"></i> เลือกเครื่องมืออื่น</button><div id="edit-panel"><p class="text-sm text-slate-400">กำลังโหลด...</p></div>';
+    icons();
+    apiGet({action:'instrument',id:id}).then(function(res){
       if(res.status!=='ok') throw new Error(res.message);
-      DETAIL[WORK_SEL]=res.data;
-      ED.id=WORK_SEL; ED.meta=res.data.meta; ED.front=frontOf(res.data);
+      DETAIL[id]=res.data;
+      ED.id=id; ED.meta=res.data.meta; ED.front=frontOf(res.data);
       ED.items=(res.data.items||[]).map(function(it){ return {section:it.section||'',item_no:it.item_no,text:it.text||'',domain:it.domain||'',scale_type:it.scale_type||'likert5',options:it.options||''}; });
       edRender();
       apiGet({action:'glossary'}).then(function(g){ ED.gloss=(g.status==='ok'&&g.data||[]).map(function(x){return {term:x.term||'',definition:x.definition||''};}); edRenderGloss(); icons(); }).catch(function(){});
@@ -900,7 +921,7 @@
     if(!ED.items.length){ toast('ยังไม่มีข้อให้บันทึก',false); return; }
     toast('กำลังบันทึกข้อคำถาม...',true);
     apiPost({action:'saveItems',instrument_id:ED.id,items:ED.items,note:'แก้ไขผ่านเว็บ'})
-    .then(function(res){ if(res.status!=='ok') throw new Error(res.message||''); delete DETAIL[ED.id]; toast('บันทึกข้อคำถามแล้ว ✓ ('+res.data.itemCount+' ข้อ, v'+res.data.version+')',true); loadInstruments().then(function(){ renderEditor(); }); })
+    .then(function(res){ if(res.status!=='ok') throw new Error(res.message||''); delete DETAIL[ED.id]; toast('บันทึกข้อคำถามแล้ว ✓ ('+res.data.itemCount+' ข้อ, v'+res.data.version+')',true); loadInstruments().then(function(){ edOpen(ED.id); }); })
     .catch(function(e){ toast('บันทึกไม่สำเร็จ: '+e.message,false); });
   }
   function edSetStatus(action){
@@ -908,7 +929,7 @@
     if(action==='unfreeze' && !confirm('ยกเลิกสถานะปัจจุบันกลับเป็น “ร่าง” เพื่อแก้ไข?\nเวอร์ชันเดิม v'+(ED.meta?ED.meta.current_version:'')+' จะปลดล็อกให้แก้ไขได้ แล้วค่อยเผยแพร่ใหม่')) return;
     toast('กำลัง'+labels[action]+'...',true);
     apiPost({action:action,id:ED.id,note:labels[action]+' (จากตัวแก้ไข)'})
-    .then(function(res){ if(res.status!=='ok') throw new Error(res.message||''); delete DETAIL[ED.id]; toast(labels[action]+'แล้ว ✓',true); loadInstruments().then(function(){ renderEditor(); }); })
+    .then(function(res){ if(res.status!=='ok') throw new Error(res.message||''); delete DETAIL[ED.id]; toast(labels[action]+'แล้ว ✓',true); loadInstruments().then(function(){ edOpen(ED.id); }); })
     .catch(function(e){ toast('ไม่สำเร็จ: '+e.message,false); });
   }
 
