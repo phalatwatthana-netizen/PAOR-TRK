@@ -929,7 +929,7 @@
       ED.cviExperts=['ex1','ex2','ex3'];
       ED.items.forEach(function(it,idx){
         var k=String(it.item_no); var fail=(idx%3===1);
-        ED.cviByItem[k]={ rate: fail?{ex1:2,ex2:1,ex3:4}:{ex1:4,ex2:3,ex3:4}, cmt: fail?{ex1:'ตัวอย่าง: ข้อนี้ควรปรับถ้อยคำให้ชัดเจนขึ้น'}:{} };
+        ED.cviByItem[k]={ rate: fail?{ex1:2,ex2:1,ex3:4}:{ex1:4,ex2:3,ex3:4}, cmt: fail?{ex1:'ตัวอย่าง: ข้อนี้ควรปรับถ้อยคำให้ชัดเจนขึ้น'}:{ex2:'ตัวอย่าง: ผ่านเกณฑ์แล้ว ผู้ทรงเสนอปรับคำเล็กน้อย'} };
         ED.cviIcvi[k]={ i_cvi: fail?0.667:1, pass: !fail };
       });
     }
