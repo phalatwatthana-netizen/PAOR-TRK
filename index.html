@@ -985,6 +985,7 @@
         +'<span class="flex-1"></span>'
         +'<button onclick="edMove('+i+',-1)" class="p-1.5 rounded-lg hover:bg-slate-100" title="ขึ้น"><i data-lucide="chevron-up" class="w-4 h-4"></i></button>'
         +'<button onclick="edMove('+i+',1)" class="p-1.5 rounded-lg hover:bg-slate-100" title="ลง"><i data-lucide="chevron-down" class="w-4 h-4"></i></button>'
+        +'<button onclick="edSaveOneItem('+i+')" class="p-1.5 rounded-lg hover:bg-emerald-50 text-emerald-600" title="บันทึกข้อนี้ลงชีต"><i data-lucide="save" class="w-4 h-4"></i></button>'
         +'<button onclick="edDelItem('+i+')" class="p-1.5 rounded-lg hover:bg-rose-50 text-rose-500" title="ลบ"><i data-lucide="trash-2" class="w-4 h-4"></i></button></div>'
         +'<textarea data-ei="'+i+'" data-f="text" rows="2" placeholder="ข้อความคำถาม" class="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-sm academic">'+esc(it.text)+'</textarea>'
         +'<div class="flex gap-2 flex-wrap mt-2"><input value="'+esc(it.domain)+'" data-ei="'+i+'" data-f="domain" placeholder="ด้าน/Domain (ถ้ามี)" class="px-2 py-1.5 rounded-lg border border-slate-200 text-sm flex-1 min-w-[120px]">'
@@ -1005,6 +1006,16 @@
     toast('กำลังบันทึกข้อคำถาม...',true);
     apiPost({action:'saveItems',instrument_id:ED.id,items:ED.items,note:'แก้ไขผ่านเว็บ'})
     .then(function(res){ if(res.status!=='ok') throw new Error(res.message||''); delete DETAIL[ED.id]; toast('บันทึกข้อคำถามแล้ว ✓ ('+res.data.itemCount+' ข้อ, v'+res.data.version+')',true); loadInstruments().then(function(){ edOpen(ED.id); }); })
+    .catch(function(e){ toast('บันทึกไม่สำเร็จ: '+e.message,false); });
+  }
+  // บันทึกทีละข้อ — ยังส่งชุดข้อทั้งหมดตามสถานะปัจจุบัน (backend แทนที่ทั้งเวอร์ชัน) จึงไม่ทำให้ข้ออื่นหาย
+  function edSaveOneItem(i){
+    edSyncItems();
+    var it=ED.items[i]; if(!it){ toast('ไม่พบข้อนี้',false); return; }
+    if(!String(it.text||'').trim()){ toast('ข้อ '+(i+1)+' ยังไม่มีข้อความคำถาม',false); return; }
+    toast('กำลังบันทึกข้อ '+(i+1)+'...',true);
+    apiPost({action:'saveItems',instrument_id:ED.id,items:ED.items,note:'แก้ไขข้อ '+(it.item_no||(i+1))+' ผ่านเว็บ'})
+    .then(function(res){ if(res.status!=='ok') throw new Error(res.message||''); delete DETAIL[ED.id]; toast('บันทึกข้อ '+(i+1)+' แล้ว ✓ (v'+res.data.version+')',true); loadInstruments().then(function(){ edOpen(ED.id); }); })
     .catch(function(e){ toast('บันทึกไม่สำเร็จ: '+e.message,false); });
   }
   function edSetStatus(action){
