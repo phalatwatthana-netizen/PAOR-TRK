@@ -80,6 +80,10 @@
     .cvi-opt[data-l="1"]:has(input:checked){ background:linear-gradient(135deg,#fb7185,#e11d48); border-color:#e11d48; color:#fff; box-shadow:0 8px 18px rgba(225,29,72,.38); transform:translateY(-1px); }
     .cvi-note { width:100%; border:1px solid #e2e8f0; border-radius:12px; padding:8px 10px; font-family:inherit; font-size:.82rem; background:#fafbff; resize:none; }
     .cvi-note:focus { outline:none; border-color:#a78bfa; background:#fff; box-shadow:0 0 0 3px rgba(167,139,250,.15); }
+    /* โฟกัส/ไล่ทีละข้อในฟอร์มผู้ทรง (CVI) */
+    .cvi-item { scroll-margin-top:84px; border-radius:14px; transition:box-shadow .2s, background .2s; }
+    .cvi-item.q-current { box-shadow:0 0 0 2px #6d28d9 inset, 0 10px 24px -12px rgba(109,40,217,.45); background:rgba(237,233,254,.30); }
+    .cvi-item.q-done { background:rgba(240,253,244,.45); }
     .no-print { }
     @media print {
       body { background:#fff !important; }
@@ -505,6 +509,7 @@
     host.innerHTML=html;
     restoreAllDraft();
     bindExpertAllLive();
+    initFocusFlow(host, '.cvi-item', { radioThenComment:true, submitSel:'button[onclick^="submitExpertAll"]' });
     icons();
   }
 
@@ -711,12 +716,18 @@
     else html+='<button onclick="submitRespondent(\''+m.instrument_id+'\','+d.version+')" class="no-print w-full mt-4 py-2.5 rounded-xl hero-gradient text-white font-semibold">บันทึกคำตอบ</button>';
     panel.innerHTML=html;
     if(role==='expert' && EXPERT_ID){ restoreDraft(m.instrument_id,d.version); bindExpertLive(m.instrument_id,d.version); }
-    if(role!=='expert') initTryoutFlow(panel);
+    if(role==='expert') initFocusFlow(panel, '.cvi-item', { radioThenComment:true, submitSel:'button[onclick^="submitExpert("]' });
+    else initTryoutFlow(panel);
   }
 
-  // ฟอร์ม try-out: โฟกัส/เลื่อนไปข้อที่กำลังกรอกทีละข้อ ผู้กรอกไม่ต้องลากสกรอลล์เอง
-  function initTryoutFlow(host){
-    var qs=[].slice.call(host.querySelectorAll('.paper .q'));
+  // ฟอร์ม try-out: ใช้ฟังก์ชันโฟกัส/เลื่อนทีละข้อร่วมกัน
+  function initTryoutFlow(host){ initFocusFlow(host, '.paper .q', { submitSel:'button[onclick^="submitRespondent"]' }); }
+
+  // โฟกัส/เลื่อนไปข้อที่กำลังกรอกทีละข้อ — ใช้ได้ทุกฟอร์มที่มีการกรอก (try-out + ผู้ทรง CVI)
+  // opts.radioThenComment=true: เลือกคะแนนแล้วโฟกัสช่องข้อเสนอแนะในข้อเดิมก่อน (ผู้ทรง), กด Enter จึงไปข้อถัดไป
+  function initFocusFlow(host, sel, opts){
+    opts=opts||{};
+    var qs=[].slice.call(host.querySelectorAll(sel));
     if(!qs.length) return;
     qs.forEach(function(q,i){ q.setAttribute('data-qi',i); });
     function firstInput(q){ return q.querySelector('input,textarea,select'); }
@@ -728,13 +739,15 @@
       var el=firstInput(q); if(el){ try{ el.focus({preventScroll:true}); }catch(e){ el.focus(); } }
     }
     function markDone(i){ if(qs[i]) qs[i].classList.add('q-done'); }
-    function advance(i){ markDone(i); var n=i+1; while(n<qs.length && !firstInput(qs[n])) n++; if(n<qs.length) setCurrent(n,true); else { var btn=host.querySelector('button[onclick^="submitRespondent"]'); if(btn){ btn.scrollIntoView({behavior:'smooth',block:'center'}); try{btn.focus({preventScroll:true});}catch(e){} } } }
+    function advance(i){ markDone(i); var n=i+1; while(n<qs.length && !firstInput(qs[n])) n++; if(n<qs.length) setCurrent(n,true); else if(opts.submitSel){ var btn=host.querySelector(opts.submitSel); if(btn){ btn.scrollIntoView({behavior:'smooth',block:'center'}); try{btn.focus({preventScroll:true});}catch(e){} } } }
     qs.forEach(function(q,i){
-      // คลิก/โฟกัสช่องไหน → ตั้งข้อนั้นเป็นข้อปัจจุบัน (ไม่เลื่อนซ้ำ)
       q.addEventListener('focusin',function(){ qs.forEach(function(x){x.classList.remove('q-current');}); q.classList.add('q-current'); });
-      // เลือกตัวเลือก (radio) → ทำเครื่องหมายเสร็จ แล้วไปข้อถัดไป
-      q.querySelectorAll('input[type="radio"]').forEach(function(r){ r.addEventListener('change',function(){ setTimeout(function(){ advance(i); },150); }); });
-      // ช่องพิมพ์/ตัวเลข/วันที่ → กด Enter เพื่อไปข้อถัดไป (textarea ใช้ Shift+Enter ขึ้นบรรทัดใหม่)
+      q.querySelectorAll('input[type="radio"]').forEach(function(r){ r.addEventListener('change',function(){
+        markDone(i);
+        var note = opts.radioThenComment ? q.querySelector('textarea') : null;
+        if(note){ try{ note.focus({preventScroll:true}); }catch(e){ note.focus(); } }  // ให้พิมพ์ข้อเสนอแนะต่อในข้อเดิม
+        else setTimeout(function(){ advance(i); },150);
+      }); });
       q.querySelectorAll('input:not([type="radio"]),textarea').forEach(function(el){
         el.addEventListener('keydown',function(ev){ if(ev.key==='Enter' && !ev.shiftKey){ ev.preventDefault(); advance(i); } });
       });
