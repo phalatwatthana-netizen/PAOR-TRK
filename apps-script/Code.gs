@@ -24,7 +24,8 @@ var SHEETS = {
   REVIEWS: 'ExpertReviews',
   RESPONSES: 'Responses',
   RELIABILITY: 'ReliabilityPairs',
-  GLOSSARY: 'Glossary'
+  GLOSSARY: 'Glossary',
+  EXPERTS: 'Experts'
 };
 
 var HEADERS = {
@@ -38,7 +39,9 @@ var HEADERS = {
   // คู่คะแนน try-out สำหรับหา Cohen's kappa (เช่น ชุด 5: ผู้ป่วยตอบเอง vs พยาบาลประเมิน)
   ReliabilityPairs: ['instrument_id', 'version', 'case_id', 'item_no', 'rater_patient', 'rater_nurse', 'timestamp'],
   // อภิธานศัพท์/นิยามศัพท์เฉพาะของการวิจัย (บทที่ 1)
-  Glossary: ['term_no', 'term', 'definition']
+  Glossary: ['term_no', 'term', 'definition'],
+  // ทะเบียนผู้ทรงคุณวุฒิ: จับคู่รหัส/สลอตผู้ทรง (จากลิงก์แยกคน) กับชื่อที่กรอกไว้ แสดงตามลำดับที่บันทึกคงที่
+  Experts: ['expert_id', 'name', 'updated_at']
 };
 
 // ความตรงเชิงเนื้อหา (CVI) ตามบทที่ 3: ผู้ทรง 3 ท่าน มาตรา 4 ระดับ (3-4 = สอดคล้อง)
@@ -65,6 +68,7 @@ function doGet(e) {
       case 'glossary':    return _json({ status: 'ok', data: readTable(SHEETS.GLOSSARY) });
       case 'status':      return _json({ status: 'ok', data: getStatus() });
       case 'reviewStatus':return _json({ status: 'ok', data: getReviewStatus(p.expert_id) });
+      case 'experts':     return _json({ status: 'ok', data: getExperts() });
       default:            return _json({ status: 'error', message: 'Unknown action: ' + action });
     }
   } catch (err) {
@@ -91,6 +95,7 @@ function doPost(e) {
       case 'publish':         return _json({ status: 'ok', data: freezeVersion(body.id, 'published', body.author, body.note) });
       case 'unfreeze':        return _json({ status: 'ok', data: unfreezeVersion(body.id, body.author, body.note) });
       case 'submitReview':    return _json({ status: 'ok', data: submitReview(body) });
+      case 'saveExpert':      return _json({ status: 'ok', data: saveExpert(body.expert_id, body.name) });
       case 'submitResponse':  return _json({ status: 'ok', data: submitResponse(body) });
       case 'submitKappaPair': return _json({ status: 'ok', data: submitKappaPair(body) });
       case 'reseedFrontMatter': return _json({ status: 'ok', data: reseedFrontMatter() });
@@ -168,7 +173,34 @@ function getReviews(id, version) {
   var rows = readTable(SHEETS.REVIEWS).filter(function (r) {
     return r.instrument_id === id && (!version || String(r.version) === String(version));
   });
-  return { reviews: rows, cvi: computeCVI(rows) };
+  return { reviews: rows, cvi: computeCVI(rows), experts: getExperts() };
+}
+
+/** ทะเบียนผู้ทรงคุณวุฒิ (รหัส → ชื่อ) ตามลำดับที่บันทึกไว้ในชีต (คงที่ทุกครั้ง) */
+function getExperts() {
+  return readTable(SHEETS.EXPERTS).map(function (r) {
+    return { expert_id: String(r.expert_id || ''), name: String(r.name || '') };
+  }).filter(function (r) { return r.expert_id; });
+}
+
+/** บันทึก/อัปเดตชื่อผู้ทรงคุณวุฒิของรหัส/สลอตหนึ่ง (upsert) */
+function saveExpert(expertId, name) {
+  var id = String(expertId == null ? '' : expertId).trim();
+  var nm = String(name == null ? '' : name).trim();
+  if (!id || !nm) return { saved: false };
+  var sheet = getSheet(SHEETS.EXPERTS);
+  var values = sheet.getDataRange().getValues();
+  var head = values[0];
+  var iId = head.indexOf('expert_id'), iNm = head.indexOf('name'), iAt = head.indexOf('updated_at');
+  for (var i = 1; i < values.length; i++) {
+    if (String(values[i][iId]) === id) {
+      sheet.getRange(i + 1, iNm + 1).setValue(nm);
+      if (iAt >= 0) sheet.getRange(i + 1, iAt + 1).setValue(new Date());
+      return { saved: true, expert_id: id, name: nm, updated: true };
+    }
+  }
+  sheet.appendRow([id, nm, new Date()]);
+  return { saved: true, expert_id: id, name: nm, updated: false };
 }
 
 function getResponses(id, version) {
@@ -332,6 +364,8 @@ function submitReview(body) {
     var rating = r.cvi_rating != null ? r.cvi_rating : r.ioc_score; // รองรับ key เดิม
     sheet.appendRow([id, version, expert, r.item_no, rating, r.comment || '', now]);
   });
+  // เก็บชื่อผู้ทรงลงทะเบียน (ถ้าส่งมา) เพื่อแสดงตามลำดับคงที่ทุกครั้ง
+  if (body.expert_name) saveExpert(expert, body.expert_name);
   return { instrument_id: id, version: version, expert_id: expert, count: (body.reviews || []).length };
 }
 
