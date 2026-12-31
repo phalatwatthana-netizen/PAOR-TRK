@@ -47,6 +47,17 @@
     .paper .opt { display:inline-flex; align-items:center; gap:4px; font-size:.88rem; margin:2px 10px 2px 0; }
     .paper .opt input { accent-color:#0369a1; }
     .paper .ioc-row { display:flex; align-items:center; gap:14px; margin-top:4px; flex-wrap:wrap; }
+    /* ===== ฟอร์ม try-out: การ์ดข้อขอบมนพรีเมียม + ไฮไลต์ข้อที่กำลังกรอก (auto-focus ไล่ทีละข้อ) ===== */
+    #tab-tryout .paper .q { display:block; padding:14px 16px; margin-bottom:12px; border:1px solid #e2e8f0; border-radius:16px; background:#fff; transition:box-shadow .2s, border-color .2s, transform .2s, background .2s; scroll-margin-top:84px; }
+    #tab-tryout .paper .q .num { color:#6d28d9; font-weight:700; }
+    #tab-tryout .paper .q.q-current { border-color:#6d28d9; box-shadow:0 10px 26px -10px rgba(109,40,217,.40); transform:translateY(-1px); }
+    #tab-tryout .paper .q.q-done { border-color:#86efac; background:#f0fdf4; }
+    #tab-tryout .paper .ans-line { border:1px solid #cbd5e1; border-radius:12px; padding:10px 12px; background:#fff; font-size:.92rem; transition:border-color .15s, box-shadow .15s; }
+    #tab-tryout .paper .ans-line:focus { outline:none; border-color:#6d28d9; box-shadow:0 0 0 3px rgba(109,40,217,.15); }
+    #tab-tryout .paper .opt { padding:8px 14px; border:1px solid #cbd5e1; border-radius:9999px; cursor:pointer; background:#fff; margin:3px 8px 3px 0; transition:border-color .15s, background .15s, box-shadow .15s, color .15s; }
+    #tab-tryout .paper .opt:hover { border-color:#a78bfa; }
+    #tab-tryout .paper .opt:has(input:checked) { border-color:#6d28d9; background:linear-gradient(135deg,#ede9fe,#e0f2fe); color:#5b21b6; font-weight:600; box-shadow:0 2px 10px -3px rgba(109,40,217,.45); }
+    #tab-tryout .paper .opt input { accent-color:#6d28d9; }
     .paper .ioc-box { border:1px solid #cbd5e1; border-radius:8px; padding:3px 10px; display:inline-flex; gap:5px; align-items:center; font-size:.85rem; }
     /* ===== รูปแบบตอบผู้ทรง: 3 คอลัมน์แถวเดียว ซ้าย→ขวา คำถาม | คะแนน 4 สี | ข้อเสนอแนะ ===== */
     .cvi-item { padding:12px 2px; border-bottom:1px solid #eef2f7; }
@@ -700,6 +711,35 @@
     else html+='<button onclick="submitRespondent(\''+m.instrument_id+'\','+d.version+')" class="no-print w-full mt-4 py-2.5 rounded-xl hero-gradient text-white font-semibold">บันทึกคำตอบ</button>';
     panel.innerHTML=html;
     if(role==='expert' && EXPERT_ID){ restoreDraft(m.instrument_id,d.version); bindExpertLive(m.instrument_id,d.version); }
+    if(role!=='expert') initTryoutFlow(panel);
+  }
+
+  // ฟอร์ม try-out: โฟกัส/เลื่อนไปข้อที่กำลังกรอกทีละข้อ ผู้กรอกไม่ต้องลากสกรอลล์เอง
+  function initTryoutFlow(host){
+    var qs=[].slice.call(host.querySelectorAll('.paper .q'));
+    if(!qs.length) return;
+    qs.forEach(function(q,i){ q.setAttribute('data-qi',i); });
+    function firstInput(q){ return q.querySelector('input,textarea,select'); }
+    function setCurrent(i,scroll){
+      if(i<0||i>=qs.length) return;
+      qs.forEach(function(q){ q.classList.remove('q-current'); });
+      var q=qs[i]; q.classList.add('q-current');
+      if(scroll) q.scrollIntoView({behavior:'smooth',block:'center'});
+      var el=firstInput(q); if(el){ try{ el.focus({preventScroll:true}); }catch(e){ el.focus(); } }
+    }
+    function markDone(i){ if(qs[i]) qs[i].classList.add('q-done'); }
+    function advance(i){ markDone(i); var n=i+1; while(n<qs.length && !firstInput(qs[n])) n++; if(n<qs.length) setCurrent(n,true); else { var btn=host.querySelector('button[onclick^="submitRespondent"]'); if(btn){ btn.scrollIntoView({behavior:'smooth',block:'center'}); try{btn.focus({preventScroll:true});}catch(e){} } } }
+    qs.forEach(function(q,i){
+      // คลิก/โฟกัสช่องไหน → ตั้งข้อนั้นเป็นข้อปัจจุบัน (ไม่เลื่อนซ้ำ)
+      q.addEventListener('focusin',function(){ qs.forEach(function(x){x.classList.remove('q-current');}); q.classList.add('q-current'); });
+      // เลือกตัวเลือก (radio) → ทำเครื่องหมายเสร็จ แล้วไปข้อถัดไป
+      q.querySelectorAll('input[type="radio"]').forEach(function(r){ r.addEventListener('change',function(){ setTimeout(function(){ advance(i); },150); }); });
+      // ช่องพิมพ์/ตัวเลข/วันที่ → กด Enter เพื่อไปข้อถัดไป (textarea ใช้ Shift+Enter ขึ้นบรรทัดใหม่)
+      q.querySelectorAll('input:not([type="radio"]),textarea').forEach(function(el){
+        el.addEventListener('keydown',function(ev){ if(ev.key==='Enter' && !ev.shiftKey){ ev.preventDefault(); advance(i); } });
+      });
+    });
+    setCurrent(0,false); // เริ่มที่ข้อแรกโดยไม่กระชากหน้า
   }
 
   function backToHub(){ EXPERT_HUB=true; renderExpertHub(); }
