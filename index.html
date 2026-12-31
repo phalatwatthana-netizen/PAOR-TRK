@@ -225,6 +225,9 @@
   var EXPERT_ID = '';          // รหัส/ชื่อผู้ทรง (มาจากลิงก์แยกคน) — ว่าง = โหมดแอดมิน
   var EXPERT_HUB = false;       // true = แสดงหน้ารวมการ์ดเครื่องมือของผู้ทรงคนนั้น
   var REVIEW_STATUS = [];       // สถานะการตรวจของผู้ทรงรายคน (จาก backend)
+  var EXPERTS = [];             // ทะเบียนผู้ทรง [{expert_id,name}] ตามลำดับคงที่ในชีต
+  function expertNameOf(id){ for(var i=0;i<EXPERTS.length;i++){ if(String(EXPERTS[i].expert_id)===String(id)) return EXPERTS[i].name||''; } return ''; }
+  function loadExperts(){ return apiGet({action:'experts'}).then(function(res){ if(res.status==='ok'&&Array.isArray(res.data)) EXPERTS=res.data; return EXPERTS; }).catch(function(){ return EXPERTS; }); }
   var LIVE_TIMER = null;        // ตัวจับเวลาบันทึกร่างอัตโนมัติ
   var LOCKED = false;           // true = เปิดจากลิงก์แชร์ → เห็นเฉพาะงานของตนเอง (ซ่อนเมนู/ภาพรวม/ระบบ)
 
@@ -464,6 +467,7 @@
     var html='<div class="no-print flex items-center justify-between gap-3 flex-wrap mb-3">'
       +'<button onclick="backToHub()" class="px-3 py-2 rounded-xl bg-violet-100 text-violet-800 text-sm font-semibold hover:bg-violet-200"><i data-lucide="arrow-left" class="w-4 h-4 inline"></i> หน้ารวม</button>'
       +'<span class="px-3 py-2 rounded-xl bg-violet-50 border border-violet-200 text-sm text-violet-800">ผู้ทรง: <b>'+esc(EXPERT_ID)+'</b> · ตรวจทุกชุดในหน้าเดียว</span>'
+      +'<input id="expert-name" value="'+esc(expertNameOf(EXPERT_ID))+'" placeholder="ชื่อ-สกุล ผู้ทรง (บันทึกเมื่อส่งคะแนน)" class="px-3 py-2 rounded-xl border border-violet-200 text-sm w-64">'
       +'<button onclick="window.print()" class="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium"><i data-lucide="printer" class="w-4 h-4"></i> พิมพ์/บันทึก PDF</button></div>'
       +'<div id="live-score" class="no-print sticky top-2 z-20 mb-3 px-4 py-2.5 rounded-xl bg-white/90 backdrop-blur border border-violet-200 text-sm text-slate-700 shadow-soft"></div>'
       +'<div class="paper"><p class="doc-sub">โครงการวิจัยการพัฒนารูปแบบการเฝ้าระวังการติดเชื้อที่ตำแหน่งผ่าตัดเปลี่ยนข้อเข่าเทียมหลังจำหน่าย (TKR-SSI)</p>'
@@ -525,6 +529,7 @@
     document.querySelectorAll('[data-cmt]').forEach(function(el){ var inst=el.getAttribute('data-inst'), key=el.getAttribute('data-cmt'); if(byInst[inst]&&byInst[inst][key]) byInst[inst][key].comment=el.value; });
     var insts=Object.keys(byInst);
     if(!insts.length){ toast('ยังไม่ได้ให้คะแนน',false); return; }
+    var expertName=(document.getElementById('expert-name')||{}).value||'';
     var total=document.querySelectorAll('.cvi-item').length;
     var rated=0; insts.forEach(function(i){ rated+=Object.keys(byInst[i]).length; });
     if(rated<total && !confirm('ยังให้คะแนนไม่ครบ ('+rated+'/'+total+' ข้อ)\nต้องการส่งเท่าที่ทำไว้เลยหรือไม่? (ร่างถูกบันทึกอัตโนมัติอยู่แล้ว)')) return;
@@ -532,7 +537,7 @@
     var vmap={}; INSTRUMENTS.forEach(function(it){ vmap[it.instrument_id]=it.current_version; });
     Promise.all(insts.map(function(inst){
       var reviews=Object.keys(byInst[inst]).map(function(k){ return byInst[inst][k]; });
-      return apiPost({action:'submitReview',instrument_id:inst,version:vmap[inst],expert_id:EXPERT_ID,reviews:reviews}).then(function(r){ return r.status==='ok'; }).catch(function(){ return false; });
+      return apiPost({action:'submitReview',instrument_id:inst,version:vmap[inst],expert_id:EXPERT_ID,expert_name:expertName,reviews:reviews}).then(function(r){ return r.status==='ok'; }).catch(function(){ return false; });
     })).then(function(results){
       var okN=results.filter(Boolean).length;
       try{ localStorage.removeItem(allDraftKey()); }catch(e){}
@@ -640,7 +645,7 @@
     // แถบเครื่องมือ (ไม่พิมพ์) — ระบุตัวผู้ตอบ + ปุ่มพิมพ์
     html+='<div class="no-print flex items-center justify-between gap-3 flex-wrap mb-3">';
     if(role==='expert'){
-      if(EXPERT_ID) html+='<div class="flex items-center gap-2 flex-wrap"><button onclick="backToHub()" class="px-3 py-2 rounded-xl bg-violet-100 text-violet-800 text-sm font-semibold hover:bg-violet-200"><i data-lucide="arrow-left" class="w-4 h-4 inline"></i> หน้ารวม</button><span class="px-3 py-2 rounded-xl bg-violet-50 border border-violet-200 text-sm text-violet-800">ผู้ทรง: <b>'+esc(EXPERT_ID)+'</b></span><input type="hidden" id="expert-id" value="'+esc(EXPERT_ID)+'"></div>';
+      if(EXPERT_ID) html+='<div class="flex items-center gap-2 flex-wrap"><button onclick="backToHub()" class="px-3 py-2 rounded-xl bg-violet-100 text-violet-800 text-sm font-semibold hover:bg-violet-200"><i data-lucide="arrow-left" class="w-4 h-4 inline"></i> หน้ารวม</button><span class="px-3 py-2 rounded-xl bg-violet-50 border border-violet-200 text-sm text-violet-800">ผู้ทรง: <b>'+esc(EXPERT_ID)+'</b></span><input id="expert-name" value="'+esc(expertNameOf(EXPERT_ID))+'" placeholder="ชื่อ-สกุล ผู้ทรง (บันทึกเมื่อส่งคะแนน)" class="px-3 py-2 rounded-xl border border-violet-200 text-sm w-64"><input type="hidden" id="expert-id" value="'+esc(EXPERT_ID)+'"></div>';
       else html+='<input id="expert-id" placeholder="รหัส/ชื่อผู้ทรงคุณวุฒิ" class="px-3 py-2 rounded-xl border border-violet-200 text-sm">';
     }
     else html+='<div class="flex gap-2 flex-wrap"><input id="r-group" placeholder="กลุ่ม (เช่น A)" class="px-3 py-2 rounded-xl border border-sky-200 text-sm w-28"><input id="r-round" placeholder="รอบ/ครั้งที่" class="px-3 py-2 rounded-xl border border-sky-200 text-sm w-32"></div>';
@@ -710,6 +715,7 @@
 
   function submitExpert(id,version){
     var expert=(document.getElementById('expert-id')||{}).value||''; if(!expert){ toast('กรุณาระบุรหัส/ชื่อผู้ทรง',false); return; }
+    var expertName=(document.getElementById('expert-name')||{}).value||expert;
     var byKey={};
     document.querySelectorAll('[data-ioc]').forEach(function(el){ if(el.checked){ var k=el.getAttribute('data-ioc'); byKey[k]={item_no:el.getAttribute('data-no'),cvi_rating:el.value}; } });
     document.querySelectorAll('[data-cmt]').forEach(function(el){ var k=el.getAttribute('data-cmt'); if(byKey[k]) byKey[k].comment=el.value; });
@@ -720,7 +726,7 @@
     var scvi=reviews.length?Math.round(rel/reviews.length*100):0;
     if(reviews.length<total && !confirm('ยังให้คะแนนไม่ครบ ('+reviews.length+'/'+total+' ข้อ)\nต้องการส่งเท่าที่ทำไว้เลยหรือไม่? (ร่างถูกบันทึกอัตโนมัติอยู่แล้ว)')) return;
     showModal('<div class="text-center"><i data-lucide="loader" class="w-8 h-8 mx-auto text-violet-500 animate-spin"></i><p class="text-sm text-slate-500 mt-2">กำลังส่งคะแนน...</p></div>');
-    apiPost({action:'submitReview',instrument_id:id,version:version,expert_id:expert,reviews:reviews})
+    apiPost({action:'submitReview',instrument_id:id,version:version,expert_id:expert,expert_name:expertName,reviews:reviews})
     .then(function(res){
       if(res.status!=='ok'){ showModal('<div class="text-center"><i data-lucide="x-circle" class="w-10 h-10 mx-auto text-rose-500"></i><h3 class="font-bold text-lg mt-2 text-slate-800">ส่งไม่สำเร็จ</h3><p class="text-sm text-slate-500 mt-1">'+esc(res.message||'')+'</p><button onclick="closeModal()" class="mt-4 px-5 py-2 rounded-xl bg-slate-800 text-white text-sm font-semibold">ปิด</button></div>'); return; }
       if(EXPERT_ID) clearDraft(EXPERT_ID,id,version);
@@ -915,18 +921,23 @@
     try{ edSyncItems(); }catch(e){} // กันข้อความที่พิมพ์ค้างหายตอน re-render
     var sum=document.getElementById('ed-cvi-sum');
     var d=ED.reviews;
-    ED.cviExperts=[]; ED.cviByItem={}; ED.cviIcvi={}; ED.cviIsPreview=false;
+    ED.cviExperts=[]; ED.cviByItem={}; ED.cviIcvi={}; ED.cviIsPreview=false; ED.cviExpertLabel={};
     if(d && !d._err){
       var rows=d.reviews||[];
       rows.forEach(function(r){ var e=String(r.expert_id||''); if(e&&ED.cviExperts.indexOf(e)<0) ED.cviExperts.push(e); });
       rows.forEach(function(r){ var k=String(r.item_no); if(!ED.cviByItem[k]) ED.cviByItem[k]={rate:{},cmt:{}}; ED.cviByItem[k].rate[String(r.expert_id||'')]=r.cvi_rating; if(String(r.comment||'').trim()) ED.cviByItem[k].cmt[String(r.expert_id||'')]=r.comment; });
       (((d.cvi||{}).items)||[]).forEach(function(i){ ED.cviIcvi[String(i.item_no)]=i; });
+      // เรียงผู้ทรงตามลำดับทะเบียน (คงที่ทุกครั้ง) + ป้ายชื่อที่บันทึกไว้
+      var reg=((d.experts)||[]).map(function(e){return String(e.expert_id);});
+      var nameMap={}; ((d.experts)||[]).forEach(function(e){ nameMap[String(e.expert_id)]=String(e.name||''); });
+      ED.cviExperts.sort(function(a,b){ var ia=reg.indexOf(a),ib=reg.indexOf(b); if(ia<0)ia=999; if(ib<0)ib=999; return ia-ib; });
+      ED.cviExperts.forEach(function(id,i){ ED.cviExpertLabel[id]= nameMap[id] || (/^EXP-/.test(id)?('คน '+(i+1)):id); });
     }
     // ยังไม่มีคะแนนจริง + เปิดดูตัวอย่าง → สร้างข้อมูลตัวอย่างให้เห็นรูปแบบ (มีทั้งข้อผ่าน/ไม่ผ่าน/ข้อเสนอแนะ)
     var hasReal = !!(d && !d._err && (d.reviews||[]).length);
     if(!hasReal && ED.cviPreview){
       ED.cviIsPreview=true;
-      ED.cviExperts=['ex1','ex2','ex3'];
+      ED.cviExperts=['ex1','ex2','ex3']; ED.cviExpertLabel={ex1:'คน 1',ex2:'คน 2',ex3:'คน 3'};
       ED.items.forEach(function(it,idx){
         var k=String(it.item_no); var fail=(idx%3===1);
         ED.cviByItem[k]={ rate: fail?{ex1:2,ex2:1,ex3:4}:{ex1:4,ex2:3,ex3:4}, cmt: fail?{ex1:'ตัวอย่าง: ข้อนี้ควรปรับถ้อยคำให้ชัดเจนขึ้น'}:{ex2:'ตัวอย่าง: ผ่านเกณฑ์แล้ว ผู้ทรงเสนอปรับคำเล็กน้อย'} };
@@ -962,10 +973,11 @@
     var exps=ED.cviExperts||[]; if(!exps.length) return '';
     var rec=(ED.cviByItem||{})[String(itemNo)]; var ic=(ED.cviIcvi||{})[String(itemNo)];
     if(!rec){ return '<div class="mt-2 pt-2 border-t border-dashed border-violet-200 text-[11px] text-slate-400">ผล CVI: ยังไม่มีคะแนนสำหรับข้อนี้</div>'; }
-    var chips=exps.map(function(e,i){ return '<span class="inline-flex items-center gap-1"><span class="text-[11px] text-slate-400">คน'+(i+1)+'</span>'+edRateChip(rec.rate[e])+'</span>'; }).join('');
+    var lbl=function(e,i){ return (ED.cviExpertLabel&&ED.cviExpertLabel[e])||('คน '+(i+1)); };
+    var chips=exps.map(function(e,i){ return '<span class="inline-flex items-center gap-1"><span class="text-[11px] text-slate-400">'+esc(lbl(e,i))+'</span>'+edRateChip(rec.rate[e])+'</span>'; }).join('');
     var icviBadge= ic ? '<span class="px-2 py-0.5 rounded-full text-[11px] font-bold '+(ic.pass?'bg-emerald-100 text-emerald-700':'bg-rose-100 text-rose-700')+'">I-CVI '+(ic.i_cvi==null?'—':ic.i_cvi)+(ic.pass?' ✓ ผ่าน':' ✗ ไม่ผ่าน')+'</span>' : '';
     var ck=Object.keys(rec.cmt||{});
-    var cmts=ck.length? '<div class="mt-1.5 space-y-1">'+ck.map(function(e){ var i=exps.indexOf(e); return '<div class="text-[11px] text-slate-600 pl-2 border-l-2 border-violet-200"><span class="font-semibold text-violet-700">ข้อเสนอแนะ คน'+(i+1)+':</span> '+esc(rec.cmt[e])+'</div>'; }).join('')+'</div>' : '';
+    var cmts=ck.length? '<div class="mt-1.5 space-y-1">'+ck.map(function(e){ var i=exps.indexOf(e); return '<div class="text-[11px] text-slate-600 pl-2 border-l-2 border-violet-200"><span class="font-semibold text-violet-700">ข้อเสนอแนะ '+esc(lbl(e,i))+':</span> '+esc(rec.cmt[e])+'</div>'; }).join('')+'</div>' : '';
     var pv=ED.cviIsPreview?'<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 text-[10px] font-bold">ตัวอย่าง</span>':'';
     return '<div class="mt-2 pt-2 border-t border-dashed border-violet-200"><div class="flex items-center gap-2 flex-wrap">'+pv+icviBadge+'<span class="flex items-center gap-2 flex-wrap">'+chips+'</span></div>'+cmts+'</div>';
   }
@@ -1113,6 +1125,7 @@
     // ลิงก์ผู้ทรงแยกคน: ?role=expert&expert=<ชื่อ/รหัส>  (ไม่มี open = เปิดหน้ารวมการ์ด)
     if(role==='expert' && exp){
       EXPERT_ID=exp; lockSharedMode();
+      loadExperts().then(function(){ var el=document.getElementById('expert-name'); if(el && !el.value) el.value=expertNameOf(EXPERT_ID); });
       if(id){ WORK_SEL=id; EXPERT_HUB=false; switchTab('ioc'); }
       else { EXPERT_HUB=true; switchTab('ioc'); }
       return true;
